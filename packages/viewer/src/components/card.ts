@@ -18,10 +18,6 @@ export class AwtCard extends FASTElement {
   declare canNext: boolean;
   declare hostApi: Host | null;
 
-  get role(): string {
-    return this.card?.kind === 'change' ? this.card.role : 'strategy';
-  }
-
   get fitRows() {
     const labels = new Map((this.priorities ?? []).map((p) => [p.id, p.label]));
     return (this.card?.fit.byPriority ?? []).map((entry) => ({ ...entry, label: labels.get(entry.priority) ?? entry.priority }));
@@ -56,6 +52,10 @@ export class AwtCard extends FASTElement {
     emit(this, 'awt-move', { delta });
   }
 
+  showNodeView() {
+    emit(this, 'awt-node-view', { show: true });
+  }
+
   cardChanged() {
     this.scrollTop = 0;
   }
@@ -76,7 +76,6 @@ AwtCard.define({
       <article>
         <header>
           <p class="kicker">
-            <span class="tag">${(x) => x.role}</span>
             ${when(
               (x) => x.sectionTitle,
               html<AwtCard>`<span class="serves" title="${(x) => x.sectionProblem}">Solves: <strong>${(x) => x.sectionTitle}</strong></span>`,
@@ -87,7 +86,6 @@ AwtCard.define({
           <p class="badges">
             <awt-fit-badge rating="${(x) => x.card!.fit.rating}" label="fit: ${(x) => x.card!.fit.rating}"></awt-fit-badge>
             <span class="tag ${(x) => x.card!.systemic.backCompat}">${(x) => BACK_COMPAT_LABEL[x.card!.systemic.backCompat]}</span>
-            ${repeat((x) => x.card!.systemic.areas, html<string>`<span class="tag">${(area) => area}</span>`)}
           </p>
         </header>
 
@@ -158,6 +156,10 @@ AwtCard.define({
             </div>`,
           )}
         </section>
+
+        <p class="node-view">
+          <button class="link" @click="${(x) => x.showNodeView()}">Node View</button>
+        </p>
 
         <section aria-label="Code">
           <h2>Code</h2>
@@ -341,6 +343,12 @@ AwtCard.define({
         text-decoration: none;
         border: 1px solid var(--awt-border);
         border-radius: 4px;
+      }
+      .node-view {
+        margin: 22px 0 0;
+      }
+      .node-view .link {
+        font-weight: 600;
       }
       .builds {
         margin-top: 18px;

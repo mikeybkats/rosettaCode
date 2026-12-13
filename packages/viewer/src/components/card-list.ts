@@ -1,36 +1,31 @@
 import { FASTElement, css, html, observable, repeat, when } from '@microsoft/fast-element';
-import type { Card, Priority, SectionGroup } from '@awt/schema';
+import type { Card, SectionGroup } from '@awt/schema';
 import type { Order } from '../store.js';
-import { BACK_COMPAT_LABEL, baseStyles, emit } from './shared.js';
+import { baseStyles, emit } from './shared.js';
 
 interface Row {
   heading?: { title: string; problem?: string };
   card?: Card;
   number: number;
   active: boolean;
-  /** Shown in dependency order, where cards are no longer under their section heading. */
-  sectionTag: string;
 }
 
-/** `<awt-card-list>`: priorities, the order toggle and the cards under their section headings. */
+/** `<awt-card-list>`: the order toggle and the cards under their section headings. */
 export class AwtCardList extends FASTElement {
   declare groups: SectionGroup[];
   declare activeId: string;
   declare order: Order;
-  declare priorities: Priority[];
-  declare sectionTitles: Record<string, string>;
 
   get rows(): Row[] {
     const rows: Row[] = [];
     let number = 0;
     for (const group of this.groups ?? []) {
-      rows.push({ heading: { title: group.title, ...(group.problem ? { problem: group.problem } : {}) }, number: 0, active: false, sectionTag: '' });
+      rows.push({ heading: { title: group.title, ...(group.problem ? { problem: group.problem } : {}) }, number: 0, active: false });
       for (const card of group.cards) {
         rows.push({
           card,
           number: card.kind === 'intro' ? 0 : ++number,
           active: card.id === this.activeId,
-          sectionTag: this.order === 'dependency' && card.kind === 'change' ? (this.sectionTitles?.[card.section] ?? card.section) : '',
         });
       }
     }
@@ -53,10 +48,6 @@ export class AwtCardList extends FASTElement {
 observable(AwtCardList.prototype, 'groups');
 observable(AwtCardList.prototype, 'activeId');
 observable(AwtCardList.prototype, 'order');
-observable(AwtCardList.prototype, 'priorities');
-observable(AwtCardList.prototype, 'sectionTitles');
-
-const roleOf = (card: Card) => (card.kind === 'change' ? card.role : card.kind);
 
 AwtCardList.define({
   name: 'awt-card-list',
@@ -80,22 +71,6 @@ AwtCardList.define({
       </button>
     </div>
 
-    <section class="priorities" aria-label="Priorities">
-      <h2>Priorities</h2>
-      ${when(
-        (x) => (x.priorities?.length ?? 0) > 0,
-        html<AwtCardList>`<ul>
-          ${repeat(
-            (x) => x.priorities,
-            html<Priority>`<li title="${(p) => p.description ?? ''}">
-              <span>${(p) => p.label}</span><span class="weight" title="weight">×${(p) => p.weight}</span>
-            </li>`,
-          )}
-        </ul>`,
-        html`<p class="muted">None defined. Add <code>.walkthroughs/priorities.json</code> to rate fit.</p>`,
-      )}
-    </section>
-
     <nav aria-label="Cards">
       ${repeat(
         (x) => x.rows,
@@ -109,23 +84,7 @@ AwtCardList.define({
             @click="${(row, c) => c.parent.pick(row.card!.id)}"
           >
             <span class="number">${(row) => (row.number > 0 ? row.number : '★')}</span>
-            <span class="body">
-              <span class="title">${(row) => row.card!.title}</span>
-              <span class="meta">
-                <span class="tag">${(row) => roleOf(row.card!)}</span>
-                ${when((row) => row.sectionTag, html<Row>`<span class="tag">${(row) => row.sectionTag}</span>`)}
-                ${when(
-                  (row) => row.card!.kind !== 'intro',
-                  html<Row>`<awt-fit-badge compact rating="${(row) => (row.card!.kind !== 'intro' ? row.card!.fit.rating : '')}"></awt-fit-badge>
-                    ${when(
-                      (row) => row.card!.kind !== 'intro' && row.card!.systemic.backCompat !== 'compatible',
-                      html<Row>`<span class="tag ${(row) => (row.card!.kind !== 'intro' ? row.card!.systemic.backCompat : '')}"
-                        >${(row) => (row.card!.kind !== 'intro' ? BACK_COMPAT_LABEL[row.card!.systemic.backCompat] : '')}</span
-                      >`,
-                    )}`,
-                )}
-              </span>
-            </span>
+            <span class="title">${(row) => row.card!.title}</span>
           </button>`,
         )}`,
       )}
@@ -168,23 +127,6 @@ AwtCardList.define({
         color: var(--awt-button-fg);
         border-color: var(--awt-button);
       }
-      .priorities ul {
-        list-style: none;
-        margin: 0;
-        padding: 0 6px;
-      }
-      .priorities li {
-        display: flex;
-        justify-content: space-between;
-        gap: 8px;
-        padding: 1px 0;
-      }
-      .priorities p {
-        padding: 0 6px;
-      }
-      .weight {
-        color: var(--awt-muted);
-      }
       .card {
         display: flex;
         gap: 8px;
@@ -213,24 +155,13 @@ AwtCardList.define({
       .card.active .number {
         color: inherit;
       }
-      .body {
-        display: flex;
-        flex-direction: column;
-        gap: 3px;
-        min-width: 0;
-      }
       .title {
         line-height: 1.3;
+        font-weight: 300;
+        min-width: 0;
       }
-      .meta {
-        display: flex;
-        flex-wrap: wrap;
-        align-items: center;
-        gap: 4px;
-      }
-      .card.active .tag:not(.breaking):not(.migration-required) {
-        color: inherit;
-        border-color: currentColor;
+      .card.active .title {
+        font-weight: 700;
       }
     `,
   ],

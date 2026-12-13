@@ -9,7 +9,7 @@ export interface AwtEvents {
   'awt-order': { order: Order };
   'awt-action': HostAction;
   'awt-node': { diagramId: string; nodeId: string };
-  'awt-diagram': { id: string };
+  'awt-node-view': { show: boolean };
   'awt-layout': { key: string; layout: Layout };
 }
 

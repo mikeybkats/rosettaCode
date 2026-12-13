@@ -1,12 +1,13 @@
-import { FASTElement, css, html, observable, ref, when } from '@microsoft/fast-element';
+import { FASTElement, css, html, observable, when } from '@microsoft/fast-element';
 import { shortSha, type BodyCard, type Card, type Diagram, type IntroCard, type Priority, type Range, type SectionGroup } from '@awt/schema';
 import { createHost, type Host } from '../host.js';
 import { Store, type Order, type Layout, type Persisted } from '../store.js';
 import { baseStyles, type AwtEvents } from './shared.js';
 
 /**
- * `<awt-app>`: owns the store and the host bridge, lays out the three panes and copies state into
- * the child components. Children never see the store; they emit DOM events and this element reacts.
+ * `<awt-app>`: owns the store and the host bridge, lays out the tree and the card pane, and copies
+ * state into the child components. Children never see the store; they emit DOM events and this
+ * element reacts. The diagram replaces the card when Node View is open.
  */
 export class AwtApp extends FASTElement {
   declare heading: string;
@@ -27,18 +28,15 @@ export class AwtApp extends FASTElement {
   declare canPrev: boolean;
   declare canNext: boolean;
   declare diagram: Diagram | null;
-  declare diagrams: Diagram[];
   declare focusIds: string[];
   declare layouts: Record<string, Layout>;
   declare canOpen: boolean;
   declare canDiff: boolean;
+  /** When true, the card pane shows the diagram instead of the write-up. */
+  declare showDiagram: boolean;
 
   readonly hostApi: Host = createHost();
   readonly store = new Store((state) => this.hostApi.setState(state), this.hostApi.getState<Persisted>() ?? {});
-  body!: HTMLDivElement;
-
-  /** A diagram the reader picked by hand; cleared when they move to another card. */
-  private pickedDiagram: string | null = null;
 
   private readonly onKey = (event: KeyboardEvent) => {
     if (event.metaKey || event.ctrlKey || event.altKey) return;
@@ -88,8 +86,6 @@ export class AwtApp extends FASTElement {
     const active = store.active;
     const index = cards.findIndex((c) => c.id === active?.id);
     const section = active?.kind === 'change' ? w.sections.find((s) => s.id === active.section) : undefined;
-    const picked = w.diagrams.find((d) => d.id === this.pickedDiagram);
-
     document.title = w.title;
     this.heading = w.title;
     this.range = w.range;
@@ -105,25 +101,23 @@ export class AwtApp extends FASTElement {
     this.position = `${index + 1} of ${cards.length}`;
     this.canPrev = index > 0;
     this.canNext = index < cards.length - 1;
-    this.diagrams = w.diagrams;
     this.layouts = store.layouts;
     this.canOpen = this.hostApi.can('openRef');
     this.canDiff = this.hostApi.can('openCommitDiff');
-    this.diagram = picked ?? store.diagramFor(active);
-    // Focus only applies to the diagram the card points at.
-    this.focusIds = active?.diagram && active.diagram.id === this.diagram?.id ? active.diagram.focus : [];
+    this.diagram = store.diagramFor(active);
+    const shown = new Set(this.diagram?.nodes.map((n) => n.id) ?? []);
+    this.focusIds = (active?.diagram?.focus ?? []).filter((id) => shown.has(id));
     this.active = active;
+    if (active?.kind === 'intro') this.showDiagram = false;
     this.setAttribute('data-active', active?.id ?? '');
-    if (store.diagramWidth) this.body?.style.setProperty('--awt-diagram-width', `${store.diagramWidth}px`);
+    this.setAttribute('data-view', this.showDiagram ? 'diagram' : 'card');
   }
 
   private move(delta: 1 | -1) {
-    this.pickedDiagram = null;
     this.store.move(delta);
   }
 
   onSelect(event: CustomEvent<AwtEvents['awt-select']>) {
-    this.pickedDiagram = null;
     this.store.select(event.detail.id);
   }
 
@@ -146,38 +140,18 @@ export class AwtApp extends FASTElement {
     if (card) this.store.select(card.id);
   }
 
-  onDiagram(event: CustomEvent<AwtEvents['awt-diagram']>) {
-    this.pickedDiagram = event.detail.id;
-    this.sync();
+  onNodeView(event: CustomEvent<AwtEvents['awt-node-view']>) {
+    this.showDiagram = event.detail.show;
+    this.setAttribute('data-view', this.showDiagram ? 'diagram' : 'card');
   }
 
   onLayout(event: CustomEvent<AwtEvents['awt-layout']>) {
     this.store.rememberLayout(event.detail.key, event.detail.layout);
   }
-
-  /** Drag the splitter to resize the diagram pane. */
-  startResize(event: PointerEvent) {
-    const handle = event.currentTarget as HTMLElement;
-    const pane = this.body.querySelector<HTMLElement>('.diagram')!;
-    const startX = event.clientX;
-    const startWidth = pane.getBoundingClientRect().width;
-    handle.setPointerCapture(event.pointerId);
-    const onMove = (move: PointerEvent) => {
-      const width = Math.min(Math.max(260, startWidth + (startX - move.clientX)), this.body.clientWidth - 560);
-      this.body.style.setProperty('--awt-diagram-width', `${width}px`);
-    };
-    const onUp = () => {
-      handle.removeEventListener('pointermove', onMove);
-      handle.removeEventListener('pointerup', onUp);
-      this.store.setDiagramWidth(pane.getBoundingClientRect().width);
-    };
-    handle.addEventListener('pointermove', onMove);
-    handle.addEventListener('pointerup', onUp);
-  }
 }
 for (const name of [
   'heading', 'range', 'rangeText', 'stale', 'error', 'loaded', 'groups', 'cards', 'active', 'order', 'priorities', 'sectionTitles',
-  'sectionTitle', 'sectionProblem', 'position', 'canPrev', 'canNext', 'diagram', 'diagrams', 'focusIds', 'layouts', 'canOpen', 'canDiff',
+  'sectionTitle', 'sectionProblem', 'position', 'canPrev', 'canNext', 'diagram', 'focusIds', 'layouts', 'canOpen', 'canDiff', 'showDiagram',
 ]) {
   observable(AwtApp.prototype, name);
 }
@@ -194,7 +168,7 @@ AwtApp.define({
       @awt-order="${(x, c) => x.onOrder(event<'awt-order'>(c.event))}"
       @awt-action="${(x, c) => x.onAction(event<'awt-action'>(c.event))}"
       @awt-node="${(x, c) => x.onNode(event<'awt-node'>(c.event))}"
-      @awt-diagram="${(x, c) => x.onDiagram(event<'awt-diagram'>(c.event))}"
+      @awt-node-view="${(x, c) => x.onNodeView(event<'awt-node-view'>(c.event))}"
       @awt-layout="${(x, c) => x.onLayout(event<'awt-layout'>(c.event))}"
     >
       ${when((x) => x.error, html<AwtApp>`<div class="error" role="alert">${(x) => x.error}</div>`)}
@@ -218,52 +192,45 @@ AwtApp.define({
               class="intro"
               :card="${(x) => x.intro}"
               :sectionTitles="${(x) => x.sectionTitles}"
+              :priorities="${(x) => x.priorities}"
               :diagram="${(x) => x.diagram}"
               :range="${(x) => x.range}"
               :layouts="${(x) => x.layouts}"
               :cardCount="${(x) => x.cards.length}"
             ></awt-intro>`,
-            html<AwtApp>`<div class="body" ${ref('body')}>
+            html<AwtApp>`<div class="body">
               <aside class="list">
                 <awt-card-list
                   :groups="${(x) => x.groups}"
                   :activeId="${(x) => x.active?.id ?? ''}"
                   :order="${(x) => x.order}"
-                  :priorities="${(x) => x.priorities}"
-                  :sectionTitles="${(x) => x.sectionTitles}"
                 ></awt-card-list>
               </aside>
-              <main class="card">
-                <awt-card
-                  :card="${(x) => x.bodyCard}"
-                  :cards="${(x) => x.cards}"
-                  :priorities="${(x) => x.priorities}"
-                  :sectionTitle="${(x) => x.sectionTitle}"
-                  :sectionProblem="${(x) => x.sectionProblem}"
-                  :position="${(x) => x.position}"
-                  :canPrev="${(x) => x.canPrev}"
-                  :canNext="${(x) => x.canNext}"
-                  :hostApi="${(x) => x.hostApi}"
-                ></awt-card>
+              <main class="stage">
+                ${when(
+                  (x) => x.showDiagram,
+                  html<AwtApp>`<awt-diagram
+                    :diagram="${(x) => x.diagram}"
+                    :focusIds="${(x) => x.focusIds}"
+                    :range="${(x) => x.range}"
+                    :layouts="${(x) => x.layouts}"
+                    :canOpen="${(x) => x.canOpen}"
+                    :canDiff="${(x) => x.canDiff}"
+                    :closable="${() => true}"
+                  ></awt-diagram>`,
+                  html<AwtApp>`<awt-card
+                    :card="${(x) => x.bodyCard}"
+                    :cards="${(x) => x.cards}"
+                    :priorities="${(x) => x.priorities}"
+                    :sectionTitle="${(x) => x.sectionTitle}"
+                    :sectionProblem="${(x) => x.sectionProblem}"
+                    :position="${(x) => x.position}"
+                    :canPrev="${(x) => x.canPrev}"
+                    :canNext="${(x) => x.canNext}"
+                    :hostApi="${(x) => x.hostApi}"
+                  ></awt-card>`,
+                )}
               </main>
-              <div
-                class="splitter"
-                role="separator"
-                aria-orientation="vertical"
-                title="Drag to resize"
-                @pointerdown="${(x, c) => x.startResize(c.event as PointerEvent)}"
-              ></div>
-              <section class="diagram" aria-label="Diagram">
-                <awt-diagram
-                  :diagram="${(x) => x.diagram}"
-                  :diagrams="${(x) => x.diagrams}"
-                  :focusIds="${(x) => x.focusIds}"
-                  :range="${(x) => x.range}"
-                  :layouts="${(x) => x.layouts}"
-                  :canOpen="${(x) => x.canOpen}"
-                  :canDiff="${(x) => x.canDiff}"
-                ></awt-diagram>
-              </section>
             </div>`,
           )}
         `,
@@ -276,6 +243,7 @@ AwtApp.define({
       :host {
         display: block;
         height: 100%;
+        overflow: hidden;
         background: var(--awt-bg);
       }
       .app {
@@ -315,40 +283,28 @@ AwtApp.define({
         flex: 1;
         min-height: 0;
         display: grid;
-        grid-template-columns: 270px minmax(0, 1fr) 5px var(--awt-diagram-width, 42%);
+        grid-template-columns: 270px minmax(0, 1fr);
       }
       .list {
         overflow-y: auto;
         border-right: 1px solid var(--awt-border);
         background: var(--awt-panel);
       }
-      .card,
-      .diagram {
+      .stage {
+        min-width: 0;
+        min-height: 0;
+        display: flex;
+        flex-direction: column;
+        overflow: hidden;
+      }
+      .stage > * {
+        flex: 1;
         min-width: 0;
         min-height: 0;
       }
-      .splitter {
-        cursor: col-resize;
-        background: var(--awt-border);
-        touch-action: none;
-      }
-      .splitter:hover {
-        background: var(--awt-accent);
-      }
-      /* Narrow panels: the diagram moves below the card. */
       @media (max-width: 1000px) {
         .body {
           grid-template-columns: 230px minmax(0, 1fr);
-          grid-template-rows: minmax(0, 1fr) minmax(240px, 42%);
-        }
-        .list {
-          grid-row: 1 / span 2;
-        }
-        .splitter {
-          display: none;
-        }
-        .diagram {
-          border-top: 1px solid var(--awt-border);
         }
       }
     `,

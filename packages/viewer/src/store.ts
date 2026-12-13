@@ -96,16 +96,21 @@ export class Store extends EventTarget {
     return this.cards.find((c) => c.id === this.activeId) ?? this.cards[0] ?? null;
   }
 
+  /** The component diagram for the tour. Class and sequence diagrams stay in the file but are not shown. */
   diagramFor(card: Card | null): Diagram | null {
     const diagrams = this.walkthrough?.diagrams ?? [];
-    return diagrams.find((d) => d.id === card?.diagram?.id) ?? diagrams[0] ?? null;
+    const wanted = diagrams.find((d) => d.id === card?.diagram?.id);
+    if (wanted?.kind === 'component') return wanted;
+    return diagrams.find((d) => d.kind === 'component') ?? diagrams[0] ?? null;
   }
 
   /** The first card, in the current order, that focuses this node of this diagram. */
   cardForNode(diagramId: string, nodeId: string): Card | null {
     const active = this.active;
-    if (active?.diagram?.id === diagramId && active.diagram.focus.includes(nodeId)) return active;
-    return this.cards.find((c) => c.diagram?.id === diagramId && c.diagram.focus.includes(nodeId)) ?? null;
+    if (active?.diagram?.focus.includes(nodeId)) return active;
+    const onDiagram = this.cards.find((c) => c.diagram?.id === diagramId && c.diagram.focus.includes(nodeId));
+    if (onDiagram) return onDiagram;
+    return this.cards.find((c) => c.diagram?.focus.includes(nodeId)) ?? null;
   }
 
   select(id: string) {

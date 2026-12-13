@@ -23,9 +23,14 @@ const expectActive = (page: Page, id: string) => expect(page.locator('awt-app'))
 
 async function startTour(page: Page) {
   await page.getByRole('button', { name: 'Start the tour' }).click();
-  // Wait for the intro (and its overview diagram) to be replaced by the three-pane tour.
+  // Wait for the intro (and its overview diagram) to be replaced by the card.
   await expect(page.locator('awt-intro')).toHaveCount(0);
   await expect(page.locator('awt-card article')).toBeVisible();
+}
+
+async function showNodeView(page: Page) {
+  await page.getByRole('button', { name: 'Node View' }).click();
+  await expect(page.locator('awt-app')).toHaveAttribute('data-view', 'diagram');
   await expect(page.locator('awt-diagram[data-ready]')).toBeVisible();
 }
 
@@ -47,6 +52,11 @@ test.describe('introduction', () => {
     await expect(page.getByText('Sessions move from process memory to Redis')).toBeVisible();
     await expect(page.getByText('The service now refuses to start without a Redis URL')).toBeVisible();
     const intro = page.locator('awt-intro article');
+    await expect(intro.getByRole('heading', { name: 'Priorities' })).toBeVisible();
+    await expect(intro.getByText('Backward compatibility')).toBeVisible();
+    await expect(intro.getByText('p99 latency')).toBeVisible();
+    await expect(intro.getByText('Operational simplicity')).toBeVisible();
+    await expect(intro.getByText('Existing clients and signed-in users must keep working without changes.')).toBeVisible();
     await expect(intro).not.toContainText('.ts');
     // The overview highlights every changed node.
     expect((await focus(page))!.split(' ')).toContain('redis-store');
@@ -74,19 +84,47 @@ test.describe('cards', () => {
     await expect(card.getByRole('rowheader', { name: 'Backward compatibility' })).toBeVisible();
     await expect(card.getByText('Missing information')).toBeVisible();
     await expect(card.getByText('p99 latency of a session check against the production Redis')).toBeVisible();
+    const header = card.locator('header');
+    await expect(header.locator('awt-fit-badge')).toContainText('fit: mixed');
+    await expect(header.locator('.tag')).toHaveText(['breaking']);
+    await expect(header).not.toContainText('strategy');
+    await expect(header).not.toContainText(/\b(api|data|ops|performance)\b/);
+    await expect(card.getByRole('button', { name: 'Node View' })).toBeVisible();
     await expect(page).toHaveScreenshot('strategy.png');
+  });
+
+  test('Node View opens the diagram in the card area; Close returns to the card', async ({ page }) => {
+    await open(page);
+    await startTour(page);
+    await expect(page.locator('awt-app')).toHaveAttribute('data-view', 'card');
+    await expect(page.locator('awt-diagram')).toHaveCount(0);
+
+    await showNodeView(page);
+    await expect(page.locator('awt-card')).toHaveCount(0);
+    await expect(page.locator('awt-diagram .title')).toHaveText('Session handling after this change');
+    await expect(page.locator('awt-diagram').getByRole('button', { name: 'Close' })).toBeVisible();
+
+    await page.locator('awt-diagram').getByRole('button', { name: 'Close' }).click();
+    await expect(page.locator('awt-app')).toHaveAttribute('data-view', 'card');
+    await expect(page.locator('awt-card article')).toBeVisible();
+    await expect(page.locator('awt-diagram')).toHaveCount(0);
   });
 
   test('the list is grouped by section and selecting a card moves the diagram focus', async ({ page }) => {
     await open(page);
     await startTour(page);
     const list = page.locator('awt-card-list');
-    await expect(list.getByRole('heading')).toHaveText(['Priorities', 'Overview', 'Sessions are lost on restart', "Sessions don't work across pods", 'Cross-cutting effects', 'Verification']);
+    await expect(list.getByRole('heading')).toHaveText(['Overview', 'Sessions are lost on restart', "Sessions don't work across pods", 'Cross-cutting effects', 'Verification']);
+    await expect(list.getByRole('heading', { name: 'Priorities' })).toHaveCount(0);
+    await expect(list.locator('.tag, awt-fit-badge')).toHaveCount(0);
+    await expect(list.locator('button.card.active .title')).toHaveCSS('font-weight', '700');
+    await expect(list.locator('button.card:not(.active) .title').first()).toHaveCSS('font-weight', '300');
 
     await list.getByRole('button', { name: /A three-command Redis client/ }).click();
     await expectActive(page, 'redis-client');
-    await expectFocus(page, 'redis redis-client redis-connect');
     await expect(page.locator('awt-card')).toContainText('Solves: Sessions are lost on restart');
+    await showNodeView(page);
+    await expectFocus(page, 'redis redis-client redis-connect');
   });
 
   test('j / k and the arrow keys step through the cards', async ({ page }) => {
@@ -139,6 +177,7 @@ test.describe('diagram', () => {
   test('clicking a node selects the first card that focuses on it, and links to its code', async ({ page }) => {
     await open(page);
     await startTour(page);
+    await showNodeView(page);
     await clickNode(page, 'config');
     await expectActive(page, 'config-rollout');
 
@@ -154,35 +193,18 @@ test.describe('diagram', () => {
     ]);
   });
 
-  test('a card can point at a class diagram; the picker switches between diagrams', async ({ page }) => {
+  test('the tour stays on the component diagram and moves focus with the card', async ({ page }) => {
     await open(page);
     await startTour(page);
-    await page.keyboard.press('j'); // redis-store -> store-classes
-    const picker = page.locator('awt-diagram select');
-    await expect(picker).toHaveValue('store-classes');
-    await expect(page.locator('awt-diagram[data-ready]')).toBeVisible();
+    await showNodeView(page);
+    await expect(page.locator('awt-diagram select')).toHaveCount(0);
+    await expect(page.locator('awt-diagram .title')).toHaveText('Session handling after this change');
+
+    await page.keyboard.press('j'); // redis-store pointed at a class diagram
+    await expectActive(page, 'redis-store');
+    await expect(page.locator('awt-diagram .title')).toHaveText('Session handling after this change');
     await expectFocus(page, 'redis-store store-interface');
-    await expect(page).toHaveScreenshot('class-diagram.png');
-
-    await picker.selectOption('components');
-    await expect(picker).toHaveValue('components');
-    await page.keyboard.press('j'); // moving on returns to the card's own diagram
-    await expect(picker).toHaveValue('components');
-    await expectActive(page, 'redis-client');
-  });
-
-  test('sequence diagrams render as lanes and their participants are clickable', async ({ page }) => {
-    await open(page);
-    await startTour(page);
-    await page.locator('awt-card-list').getByRole('button', { name: /Every pod builds its store/ }).click();
-    const lanes = page.locator('awt-diagram .lanes');
-    await expect(lanes.locator('svg')).toBeVisible();
-    await expect(lanes.locator('.participant')).toHaveCount(4);
-    await expect(lanes.locator('.message')).toHaveCount(7);
-    await expect(lanes.locator('.participant.dim')).toHaveCount(1); // the browser is not in focus
-    await lanes.getByRole('button', { name: 'Pod B' }).click();
-    await expect(page.locator('awt-diagram .details')).toContainText('src/server.ts:23-39');
-    await expect(page).toHaveScreenshot('sequence.png');
+    await expect(page.locator('awt-diagram .lanes')).toBeHidden();
   });
 });
 
@@ -195,6 +217,7 @@ test.describe('moving around a diagram', () => {
   test('ctrl + wheel zooms at the pointer, a plain wheel pans, and the toolbar shows the zoom', async ({ page }) => {
     await open(page);
     await startTour(page);
+    await showNodeView(page);
     await fit(page);
     const before = await zoom(page);
     const anchor = await nodeAt(page, 'config');
@@ -231,6 +254,7 @@ test.describe('moving around a diagram', () => {
   test('dragging moves the diagram with a grabbing hand, even from a node, without selecting it', async ({ page }) => {
     await open(page);
     await startTour(page);
+    await showNodeView(page);
     const canvas = page.locator('awt-diagram .canvas');
     await expect(canvas).toHaveCSS('cursor', 'grab');
     await fit(page);
@@ -254,6 +278,7 @@ test.describe('moving around a diagram', () => {
   test('a resize keeps the zoom the reader chose; Fit shows the whole diagram again', async ({ page }) => {
     await open(page);
     await startTour(page);
+    await showNodeView(page);
     const opened = await zoom(page);
     await page.locator('awt-diagram').getByRole('button', { name: 'Zoom in' }).click();
     await page.locator('awt-diagram').getByRole('button', { name: 'Zoom in' }).click();
@@ -279,49 +304,18 @@ test.describe('moving around a diagram', () => {
     await page.setViewportSize({ width: 700, height: 420 });
     await open(page);
     await startTour(page);
+    await showNodeView(page);
     expect(await zoom(page)).toBeGreaterThanOrEqual(0.75);
     const box = (await page.locator('awt-diagram .canvas').boundingBox())!;
     for (let step = 0; step < 4; step++) {
       await page.keyboard.press('j');
       await page.waitForTimeout(350); // the move to the next card's nodes is animated
-      if (await page.locator('awt-diagram .lanes').isVisible()) continue;
       // At least one of the card's nodes is in view (they may not all fit at a readable zoom).
       const ids = ((await focus(page)) ?? '').split(' ').filter(Boolean);
       const points = await Promise.all(ids.map((id) => nodeAt(page, id)));
       const inView = points.filter((p) => p.x > box.x && p.x < box.x + box.width && p.y > box.y && p.y < box.y + box.height);
       expect(inView.length, `step ${step}: a focused node is in view`).toBeGreaterThan(0);
     }
-  });
-
-  test('sequence diagrams zoom and drag the same way, and a drag is not a click', async ({ page }) => {
-    await open(page);
-    await startTour(page);
-    await page.locator('awt-card-list').getByRole('button', { name: /Every pod builds its store/ }).click();
-    const lanes = page.locator('awt-diagram .lanes');
-    const pod = lanes.getByRole('button', { name: 'Pod B' });
-    await expect(pod).toBeVisible();
-    await expect(lanes).toHaveCSS('cursor', 'grab');
-    const before = (await pod.boundingBox())!;
-    const centre = { x: before.x + before.width / 2, y: before.y + before.height / 2 };
-
-    await page.mouse.move(centre.x, centre.y);
-    await page.mouse.down();
-    await page.mouse.move(centre.x - 50, centre.y + 30, { steps: 5 });
-    await page.mouse.up();
-    const dragged = (await pod.boundingBox())!;
-    expect(dragged.x).toBeCloseTo(before.x - 50, 0);
-    expect(dragged.y).toBeCloseTo(before.y + 30, 0);
-    await expect(page.locator('awt-diagram .details')).toHaveCount(0);
-
-    const start = await zoom(page);
-    await page.keyboard.down('Control');
-    await page.mouse.wheel(0, -30);
-    await page.keyboard.up('Control');
-    expect(await zoom(page)).toBeGreaterThan(start * 1.3);
-    expect((await pod.boundingBox())!.width).toBeGreaterThan(dragged.width * 1.3);
-
-    await pod.click();
-    await expect(page.locator('awt-diagram .details')).toContainText('src/server.ts:23-39');
   });
 });
 
@@ -339,6 +333,7 @@ test.describe('diagram layout', () => {
       await page.setViewportSize(size);
       await open(page);
       await startTour(page);
+      await showNodeView(page);
       const { nodes, labels, edges } = await geometry(page);
       expect(nodes.length).toBeGreaterThan(8);
       expect(labels.length).toBeGreaterThan(3);

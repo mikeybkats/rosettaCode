@@ -194,13 +194,14 @@ function stylesheet(theme: Theme): StylesheetJson {
  */
 export class AwtDiagram extends FASTElement {
   declare diagram: Diagram | null;
-  declare diagrams: Diagram[];
   declare focusIds: string[];
   declare range: Range | null;
   declare layouts: Record<string, Layout>;
   declare selected: DiagramNode | null;
   declare canOpen: boolean;
   declare canDiff: boolean;
+  /** When true, a Close button returns to the card that opened this view. */
+  declare closable: boolean;
   /** Current zoom, 1 = 100%. Shown in the toolbar. */
   declare zoomLevel: number;
 
@@ -688,10 +689,6 @@ export class AwtDiagram extends FASTElement {
     }
   }
 
-  choose(event: Event) {
-    emit(this, 'awt-diagram', { id: (event.target as HTMLSelectElement).value });
-  }
-
   openFile() {
     const node = this.selected;
     if (!node?.file || !this.range) return;
@@ -708,24 +705,22 @@ export class AwtDiagram extends FASTElement {
     const file = this.selected?.file;
     emit(this, 'awt-action', file ? { type: 'openCommitDiff', file, commit: sha } : { type: 'openCommit', commit: sha });
   }
+
+  close() {
+    emit(this, 'awt-node-view', { show: false });
+  }
 }
-for (const name of ['diagram', 'diagrams', 'focusIds', 'range', 'layouts', 'selected', 'canOpen', 'canDiff', 'zoomLevel']) observable(AwtDiagram.prototype, name);
+for (const name of ['diagram', 'focusIds', 'range', 'layouts', 'selected', 'canOpen', 'canDiff', 'closable', 'zoomLevel']) observable(AwtDiagram.prototype, name);
 
 AwtDiagram.define({
   name: 'awt-diagram',
   template: html<AwtDiagram>`
     <div class="head">
       ${when(
-        (x) => (x.diagrams?.length ?? 0) > 1,
-        html<AwtDiagram>`<select aria-label="Diagram" @change="${(x, c) => x.choose(c.event)}">
-          ${repeat(
-            (x) => x.diagrams,
-            html<Diagram, AwtDiagram>`<option value="${(d) => d.id}" ?selected="${(d, c) => d.id === c.parent.diagram?.id}">${(d) => d.title}</option>`,
-          )}
-        </select>`,
-        html<AwtDiagram>`<strong class="title">${(x) => x.diagram?.title}</strong>`,
+        (x) => x.closable,
+        html<AwtDiagram>`<button class="close" title="Back to the card" @click="${(x) => x.close()}">Close</button>`,
       )}
-      <span class="tag">${(x) => x.diagram?.kind}</span>
+      <strong class="title">${(x) => x.diagram?.title}</strong>
       <span class="legend" aria-label="Legend">
         <span class="key added">added</span><span class="key modified">modified</span><span class="key removed">removed</span
         ><span class="key unchanged">unchanged</span>
@@ -780,8 +775,11 @@ AwtDiagram.define({
       :host {
         display: flex;
         flex-direction: column;
+        width: 100%;
         height: 100%;
+        min-width: 0;
         min-height: 0;
+        overflow: hidden;
         background: var(--awt-bg);
       }
       [hidden] {
@@ -798,14 +796,8 @@ AwtDiagram.define({
       .title {
         font-weight: 600;
       }
-      select {
-        font: inherit;
-        color: var(--awt-fg);
-        background: var(--awt-bg);
-        border: 1px solid var(--awt-border);
-        border-radius: 4px;
-        padding: 2px 4px;
-        max-width: 100%;
+      .close {
+        font-size: 0.9em;
       }
       .legend {
         display: flex;

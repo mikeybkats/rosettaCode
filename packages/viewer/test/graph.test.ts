@@ -119,10 +119,10 @@ describe('store', () => {
     expect(store.cardForNode('components', 'browser')).toBeNull();
   });
 
-  it('shows the card’s diagram, or the first one', () => {
+  it('shows the component diagram even when a card points at another kind', () => {
     const { store } = load();
     store.select('shared-store');
-    expect(store.diagramFor(store.active)?.id).toBe('cross-pod');
+    expect(store.diagramFor(store.active)?.id).toBe('components');
     expect(store.diagramFor(null)?.id).toBe('components');
   });
 

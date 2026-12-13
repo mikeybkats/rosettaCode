@@ -30,7 +30,8 @@ test.describe('inside a VS Code webview', () => {
     await page.keyboard.press('j');
     const card = page.locator('awt-card');
     await expect(card.getByRole('heading', { level: 1, name: /RedisSessionStore keeps each session/ })).toBeVisible();
-    await expect(page.locator('awt-diagram[data-ready]')).toBeVisible();
+    await expect(card.getByRole('button', { name: 'Node View' })).toBeVisible();
+    await expect(page.locator('awt-diagram')).toHaveCount(0);
 
     await card.getByRole('button', { name: /RedisSessionStore.*src\/session\/store\.ts:18-40/ }).click();
     await card.getByRole('button', { name: /^diff e11d4c0/ }).first().click();

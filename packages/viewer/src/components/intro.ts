@@ -1,5 +1,5 @@
 import { FASTElement, css, html, observable, repeat, when } from '@microsoft/fast-element';
-import type { Diagram, IntroCard, Range } from '@awt/schema';
+import type { Diagram, IntroCard, Priority, Range } from '@awt/schema';
 import type { Layout } from '../store.js';
 import { baseStyles, emit } from './shared.js';
 
@@ -12,6 +12,7 @@ type Change = IntroCard['changes'][number] & { sectionTitle: string };
 export class AwtIntro extends FASTElement {
   declare card: IntroCard | null;
   declare sectionTitles: Record<string, string>;
+  declare priorities: Priority[];
   declare diagram: Diagram | null;
   declare range: Range | null;
   declare layouts: Record<string, Layout>;
@@ -25,7 +26,7 @@ export class AwtIntro extends FASTElement {
     emit(this, 'awt-move', { delta: 1 });
   }
 }
-for (const name of ['card', 'sectionTitles', 'diagram', 'range', 'layouts', 'cardCount']) observable(AwtIntro.prototype, name);
+for (const name of ['card', 'sectionTitles', 'priorities', 'diagram', 'range', 'layouts', 'cardCount']) observable(AwtIntro.prototype, name);
 
 AwtIntro.define({
   name: 'awt-intro',
@@ -55,6 +56,24 @@ AwtIntro.define({
             ${repeat((x) => x.card!.reviewFocus, html<string>`<li>${(item) => item}</li>`)}
           </ul>
 
+          <h2>Priorities</h2>
+          ${when(
+            (x) => (x.priorities?.length ?? 0) > 0,
+            html<AwtIntro>`<ul class="priorities" aria-label="Fit priorities">
+              ${repeat(
+                (x) => x.priorities,
+                html<Priority>`<li>
+                  <span class="priority-head">
+                    <span class="priority-label">${(p) => p.label}</span>
+                    <span class="weight" title="weight">×${(p) => p.weight}</span>
+                  </span>
+                  ${when((p) => Boolean(p.description), html<Priority>`<span class="meaning">${(p) => p.description}</span>`)}
+                </li>`,
+              )}
+            </ul>`,
+            html`<p class="muted">None defined. Fit on later cards is unknown.</p>`,
+          )}
+
           ${when(
             (x) => x.card!.links.length > 0,
             html<AwtIntro>`<p class="links">
@@ -76,7 +95,6 @@ AwtIntro.define({
           html<AwtIntro>`<awt-diagram
             class="overview"
             :diagram="${(x) => x.diagram}"
-            :diagrams="${(x) => (x.diagram ? [x.diagram] : [])}"
             :focusIds="${(x) => x.card?.diagram?.focus ?? []}"
             :range="${(x) => x.range}"
             :layouts="${(x) => x.layouts}"
@@ -185,6 +203,37 @@ AwtIntro.define({
       }
       .focus li::marker {
         color: var(--awt-modified);
+      }
+      .priorities {
+        list-style: none;
+        margin: 0;
+        padding: 0;
+      }
+      .priorities li {
+        padding: 8px 0;
+        border-bottom: 1px solid var(--awt-border);
+      }
+      .priorities li:last-child {
+        border-bottom: none;
+        padding-bottom: 0;
+      }
+      .priority-head {
+        display: flex;
+        justify-content: space-between;
+        align-items: baseline;
+        gap: 12px;
+      }
+      .priority-label {
+        font-weight: 600;
+      }
+      .weight {
+        color: var(--awt-muted);
+        font-variant-numeric: tabular-nums;
+      }
+      .meaning {
+        display: block;
+        color: var(--awt-muted);
+        margin-top: 2px;
       }
       .links {
         display: flex;
