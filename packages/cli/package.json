@@ -1,0 +1,19 @@
+{
+  "name": "@awt/cli",
+  "version": "0.1.0",
+  "description": "awt: collect, validate and export architectural walkthroughs, for any coding agent.",
+  "type": "module",
+  "bin": { "awt": "./dist/bin.js" },
+  "main": "./dist/cli.js",
+  "types": "./dist/cli.d.ts",
+  "exports": {
+    ".": { "types": "./dist/cli.d.ts", "default": "./dist/cli.js" }
+  },
+  "files": ["dist"],
+  "dependencies": {
+    "@awt/core": "workspace:*",
+    "@awt/mcp": "workspace:*",
+    "@awt/schema": "workspace:*",
+    "@awt/viewer": "workspace:*"
+  }
+}

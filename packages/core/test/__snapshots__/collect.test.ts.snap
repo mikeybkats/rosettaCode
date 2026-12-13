@@ -1,0 +1,1168 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`awt collect > matches the snapshot for the redis-sessions fixture 1`] = `
+{
+  "collectedAt": "<now>",
+  "commits": [
+    {
+      "author": "Ada Fixture",
+      "body": "The session store will need GET, SET with a TTL and DEL. Nothing else.",
+      "date": "2026-01-05T12:00:00+00:00",
+      "diff": {
+        "bytes": 2798,
+        "omitted": [],
+        "text": "diff --git a/src/config.ts b/src/config.ts
+new file mode 100644
+index 0000000..9897bb3
+--- /dev/null
++++ b/src/config.ts
+@@ -0,0 +1,19 @@
++export interface Config {
++  port: number;
++  /** Where sessions are kept. Every pod must point at the same Redis. */
++  redisUrl: string;
++  /** How long a session lasts, in seconds. Redis expires the key for us. */
++  sessionTtlSeconds: number;
++}
++
++export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
++  const redisUrl = env.REDIS_URL;
++  if (!redisUrl) {
++    throw new Error('REDIS_URL is required: sessions are stored in Redis');
++  }
++  return {
++    port: Number(env.PORT ?? 3000),
++    redisUrl,
++    sessionTtlSeconds: Number(env.SESSION_TTL_SECONDS ?? 24 * 60 * 60),
++  };
++}
+diff --git a/src/redis/client.ts b/src/redis/client.ts
+new file mode 100644
+index 0000000..afdad5b
+--- /dev/null
++++ b/src/redis/client.ts
+@@ -0,0 +1,23 @@
++/** The few Redis commands the session store needs. Small enough to fake in tests. */
++export interface RedisClient {
++  get(key: string): Promise<string | null>;
++  set(key: string, value: string, ttlSeconds: number): Promise<void>;
++  del(key: string): Promise<void>;
++}
++
++interface Connection {
++  send(command: string[]): Promise<string | null>;
++}
++
++/** Wraps a raw connection so callers never build command arrays by hand. */
++export function createRedisClient(connection: Connection): RedisClient {
++  return {
++    get: (key) => connection.send(['GET', key]),
++    async set(key, value, ttlSeconds) {
++      await connection.send(['SET', key, value, 'EX', String(ttlSeconds)]);
++    },
++    async del(key) {
++      await connection.send(['DEL', key]);
++    },
++  };
++}
+diff --git a/src/redis/connect.ts b/src/redis/connect.ts
+new file mode 100644
+index 0000000..9b356e5
+--- /dev/null
++++ b/src/redis/connect.ts
+@@ -0,0 +1,26 @@
++import { connect as tcpConnect } from 'node:net';
++
++/** Opens a connection to Redis. Kept tiny on purpose: one request at a time, no pooling. */
++export function connect(url: string) {
++  const { hostname, port } = new URL(url);
++  const socket = tcpConnect(Number(port || 6379), hostname);
++  return {
++    send(command: string[]): Promise<string | null> {
++      return new Promise((resolve, reject) => {
++        socket.once('error', reject);
++        socket.once('data', (data) => resolve(parseReply(data.toString())));
++        socket.write(encode(command));
++      });
++    },
++  };
++}
++
++function encode(command: string[]): string {
++  return \`*\${command.length}\\r\\n\` + command.map((part) => \`$\${part.length}\\r\\n\${part}\\r\\n\`).join('');
++}
++
++function parseReply(reply: string): string | null {
++  if (reply.startsWith('$-1')) return null;
++  if (reply.startsWith('$')) return reply.split('\\r\\n')[1] ?? null;
++  return reply.slice(1).trim();
++}
+",
+        "truncated": false,
+      },
+      "email": "ada@example.com",
+      "files": [
+        {
+          "additions": 19,
+          "binary": false,
+          "deletions": 0,
+          "path": "src/config.ts",
+          "status": "added",
+        },
+        {
+          "additions": 23,
+          "binary": false,
+          "deletions": 0,
+          "path": "src/redis/client.ts",
+          "status": "added",
+        },
+        {
+          "additions": 26,
+          "binary": false,
+          "deletions": 0,
+          "path": "src/redis/connect.ts",
+          "status": "added",
+        },
+      ],
+      "sha": "8f0e67ea7f73e6609f6c441a9420f4064eab8639",
+      "shortSha": "8f0e67e",
+      "subject": "Add Redis client wrapper and config",
+    },
+    {
+      "author": "Ada Fixture",
+      "body": "SessionStore becomes an interface. RedisSessionStore is the real one;
+MemorySessionStore keeps the old behaviour for tests and local runs.",
+      "date": "2026-01-05T13:00:00+00:00",
+      "diff": {
+        "bytes": 2853,
+        "omitted": [],
+        "text": "diff --git a/src/session/memory-store.ts b/src/session/memory-store.ts
+new file mode 100644
+index 0000000..8b366af
+--- /dev/null
++++ b/src/session/memory-store.ts
+@@ -0,0 +1,23 @@
++import type { Session, SessionStore } from './store.js';
++
++/** The old in-process store, kept for tests and local development only. */
++export class MemorySessionStore implements SessionStore {
++  private readonly sessions = new Map<string, Session>();
++
++  async get(id: string): Promise<Session | undefined> {
++    const session = this.sessions.get(id);
++    if (session && session.expiresAt < Date.now()) {
++      this.sessions.delete(id);
++      return undefined;
++    }
++    return session;
++  }
++
++  async set(session: Session): Promise<void> {
++    this.sessions.set(session.id, session);
++  }
++
++  async delete(id: string): Promise<void> {
++    this.sessions.delete(id);
++  }
++}
+diff --git a/src/session/store.ts b/src/session/store.ts
+index a0b2e0a..46139c8 100644
+--- a/src/session/store.ts
++++ b/src/session/store.ts
+@@ -1,27 +1,40 @@
++import type { RedisClient } from '../redis/client.js';
++
+ export interface Session {
+   id: string;
+   userId: string;
+   expiresAt: number;
+ }
+ 
+-/** Keeps sessions in a Map inside the process. Everything is lost on restart. */
+-export class SessionStore {
+-  private readonly sessions = new Map<string, Session>();
++/** Where sessions are kept. Every method is async because the store may be remote. */
++export interface SessionStore {
++  get(id: string): Promise<Session | undefined>;
++  set(session: Session): Promise<void>;
++  delete(id: string): Promise<void>;
++}
++
++const key = (id: string) => \`session:\${id}\`;
++
++/** Keeps sessions in Redis, so they survive a restart and every pod sees the same ones. */
++export class RedisSessionStore implements SessionStore {
++  constructor(
++    private readonly redis: RedisClient,
++    private readonly ttlSeconds: number,
++  ) {}
+ 
+-  get(id: string): Session | undefined {
+-    const session = this.sessions.get(id);
+-    if (session && session.expiresAt < Date.now()) {
+-      this.sessions.delete(id);
+-      return undefined;
+-    }
+-    return session;
++  async get(id: string): Promise<Session | undefined> {
++    const raw = await this.redis.get(key(id));
++    if (raw === null) return undefined;
++    const session = JSON.parse(raw) as Session;
++    // Redis expires keys for us; this guards against clock skew between pods.
++    return session.expiresAt < Date.now() ? undefined : session;
+   }
+ 
+-  set(session: Session): void {
+-    this.sessions.set(session.id, session);
++  async set(session: Session): Promise<void> {
++    await this.redis.set(key(session.id), JSON.stringify(session), this.ttlSeconds);
+   }
+ 
+-  delete(id: string): void {
+-    this.sessions.delete(id);
++  async delete(id: string): Promise<void> {
++    await this.redis.del(key(id));
+   }
+ }
+",
+        "truncated": false,
+      },
+      "email": "ada@example.com",
+      "files": [
+        {
+          "additions": 23,
+          "binary": false,
+          "deletions": 0,
+          "path": "src/session/memory-store.ts",
+          "status": "added",
+        },
+        {
+          "additions": 27,
+          "binary": false,
+          "deletions": 14,
+          "path": "src/session/store.ts",
+          "status": "modified",
+        },
+      ],
+      "sha": "e11d4c0cb7a4e078e407e3f38831b29df9bf3916",
+      "shortSha": "e11d4c0",
+      "subject": "Make SessionStore async and back it with Redis",
+    },
+    {
+      "author": "Ada Fixture",
+      "body": "Breaking: requireSession and login now return promises.",
+      "date": "2026-01-05T14:00:00+00:00",
+      "diff": {
+        "bytes": 4606,
+        "omitted": [],
+        "text": "diff --git a/src/middleware/auth.ts b/src/middleware/auth.ts
+index 9b114b3..2a64c44 100644
+--- a/src/middleware/auth.ts
++++ b/src/middleware/auth.ts
+@@ -3,9 +3,12 @@ import type { Session, SessionStore } from '../session/store.js';
+ export class Unauthorized extends Error {}
+ 
+ /** Returns the caller's session or throws if they aren't signed in. */
+-export function requireSession(store: SessionStore, sessionId: string | undefined): Session {
++export async function requireSession(
++  store: SessionStore,
++  sessionId: string | undefined,
++): Promise<Session> {
+   if (!sessionId) throw new Unauthorized('no session cookie');
+-  const session = store.get(sessionId);
++  const session = await store.get(sessionId);
+   if (!session) throw new Unauthorized('session expired');
+   return session;
+ }
+diff --git a/src/routes/login.ts b/src/routes/login.ts
+index 8a3c77d..705e4b2 100644
+--- a/src/routes/login.ts
++++ b/src/routes/login.ts
+@@ -1,8 +1,5 @@
+ import { randomUUID } from 'node:crypto';
+ import type { Session, SessionStore } from '../session/store.js';
+-import { stickyCookie } from '../session/sticky.js';
+-
+-const ONE_DAY = 24 * 60 * 60 * 1000;
+ 
+ export interface LoginResult {
+   session: Session;
+@@ -10,11 +7,19 @@ export interface LoginResult {
+ }
+ 
+ /** Starts a session for a user who has already proved who they are. */
+-export function login(store: SessionStore, userId: string, podId: string): LoginResult {
+-  const session: Session = { id: randomUUID(), userId, expiresAt: Date.now() + ONE_DAY };
+-  store.set(session);
++export async function login(
++  store: SessionStore,
++  userId: string,
++  ttlSeconds: number,
++): Promise<LoginResult> {
++  const session: Session = {
++    id: randomUUID(),
++    userId,
++    expiresAt: Date.now() + ttlSeconds * 1000,
++  };
++  await store.set(session);
+   return {
+     session,
+-    cookies: [\`sid=\${session.id}; Path=/; HttpOnly\`, stickyCookie(podId)],
++    cookies: [\`sid=\${session.id}; Path=/; HttpOnly\`],
+   };
+ }
+diff --git a/src/server.ts b/src/server.ts
+index b4c1bbb..acc1a24 100644
+--- a/src/server.ts
++++ b/src/server.ts
+@@ -1,10 +1,17 @@
+ import { createServer } from 'node:http';
++import { loadConfig } from './config.js';
+ import { requireSession, Unauthorized } from './middleware/auth.js';
++import { createRedisClient } from './redis/client.js';
++import { connect } from './redis/connect.js';
+ import { login } from './routes/login.js';
+-import { SessionStore } from './session/store.js';
++import { RedisSessionStore } from './session/store.js';
+ 
+-const store = new SessionStore();
+-const podId = process.env.POD_ID ?? 'pod-0';
++const config = loadConfig();
++// Every pod builds its store from the same REDIS_URL, so any pod can serve any user.
++const store = new RedisSessionStore(
++  createRedisClient(connect(config.redisUrl)),
++  config.sessionTtlSeconds,
++);
+ 
+ function cookie(header: string | undefined, name: string): string | undefined {
+   return header
+@@ -13,15 +20,16 @@ function cookie(header: string | undefined, name: string): string | undefined {
+     .find(([key]) => key === name)?.[1];
+ }
+ 
+-export const server = createServer((req, res) => {
++export const server = createServer(async (req, res) => {
+   try {
+     if (req.url === '/login' && req.method === 'POST') {
+-      const result = login(store, String(req.headers['x-user-id']), podId);
++      const userId = String(req.headers['x-user-id']);
++      const result = await login(store, userId, config.sessionTtlSeconds);
+       res.setHeader('Set-Cookie', result.cookies);
+       res.end('signed in');
+       return;
+     }
+-    const session = requireSession(store, cookie(req.headers.cookie, 'sid'));
++    const session = await requireSession(store, cookie(req.headers.cookie, 'sid'));
+     res.end(\`hello \${session.userId}\`);
+   } catch (error) {
+     res.statusCode = error instanceof Unauthorized ? 401 : 500;
+@@ -29,4 +37,4 @@ export const server = createServer((req, res) => {
+   }
+ });
+ 
+-server.listen(Number(process.env.PORT ?? 3000));
++server.listen(config.port);
+diff --git a/src/session/sticky.ts b/src/session/sticky.ts
+deleted file mode 100644
+index d4ba608..0000000
+--- a/src/session/sticky.ts
++++ /dev/null
+@@ -1,10 +0,0 @@
+-/** Name of the cookie the load balancer uses to pin a user to one pod. */
+-export const STICKY_COOKIE = 'pod';
+-
+-/**
+- * Sessions live in one pod's memory, so every request from a user has to reach the pod
+- * that signed them in. This cookie tells the load balancer which pod that is.
+- */
+-export function stickyCookie(podId: string): string {
+-  return \`\${STICKY_COOKIE}=\${podId}; Path=/; HttpOnly\`;
+-}
+",
+        "truncated": false,
+      },
+      "email": "ada@example.com",
+      "files": [
+        {
+          "additions": 5,
+          "binary": false,
+          "deletions": 2,
+          "path": "src/middleware/auth.ts",
+          "status": "modified",
+        },
+        {
+          "additions": 12,
+          "binary": false,
+          "deletions": 7,
+          "path": "src/routes/login.ts",
+          "status": "modified",
+        },
+        {
+          "additions": 15,
+          "binary": false,
+          "deletions": 7,
+          "path": "src/server.ts",
+          "status": "modified",
+        },
+        {
+          "additions": 0,
+          "binary": false,
+          "deletions": 10,
+          "path": "src/session/sticky.ts",
+          "status": "removed",
+        },
+      ],
+      "sha": "f34b9d8c5f49102a47f7aa447af2d0e58d7109ad",
+      "shortSha": "f34b9d8",
+      "subject": "Await session lookups; drop the sticky cookie",
+    },
+    {
+      "author": "Ada Fixture",
+      "body": "",
+      "date": "2026-01-05T15:00:00+00:00",
+      "diff": {
+        "bytes": 2416,
+        "omitted": [],
+        "text": "diff --git a/README.md b/README.md
+index 4204881..3e5b869 100644
+--- a/README.md
++++ b/README.md
+@@ -4,7 +4,11 @@ Signs users in and checks their session on every request.
+ 
+ ## Running
+ 
+-    npm start
++    REDIS_URL=redis://localhost:6379 npm start
+ 
+-Sessions live in memory, so run a single instance behind the load balancer
+-and keep sticky cookies switched on.
++Sessions live in Redis. Run as many instances as you like; no sticky
++cookies are needed. \`SESSION_TTL_SECONDS\` sets how long a session lasts
++(default: one day).
++
++Deploying this version signs everyone out once, because sessions held in
++memory by the old version are not copied to Redis.
+diff --git a/test/session.test.ts b/test/session.test.ts
+new file mode 100644
+index 0000000..6e4a7e3
+--- /dev/null
++++ b/test/session.test.ts
+@@ -0,0 +1,42 @@
++import assert from 'node:assert/strict';
++import { test } from 'node:test';
++import type { RedisClient } from '../src/redis/client.js';
++import { login } from '../src/routes/login.js';
++import { requireSession, Unauthorized } from '../src/middleware/auth.js';
++import { RedisSessionStore } from '../src/session/store.js';
++
++/** One fake Redis shared by several stores stands in for several pods. */
++function fakeRedis(): RedisClient {
++  const data = new Map<string, string>();
++  return {
++    get: async (key) => data.get(key) ?? null,
++    set: async (key, value) => void data.set(key, value),
++    del: async (key) => void data.delete(key),
++  };
++}
++
++test('a session written by one pod is readable from another', async () => {
++  const redis = fakeRedis();
++  const podA = new RedisSessionStore(redis, 60);
++  const podB = new RedisSessionStore(redis, 60);
++
++  const { session } = await login(podA, 'user-1', 60);
++
++  assert.equal((await requireSession(podB, session.id)).userId, 'user-1');
++});
++
++test('a session survives the store being rebuilt', async () => {
++  const redis = fakeRedis();
++  const { session } = await login(new RedisSessionStore(redis, 60), 'user-2', 60);
++
++  const afterRestart = new RedisSessionStore(redis, 60);
++
++  assert.equal((await afterRestart.get(session.id))?.userId, 'user-2');
++});
++
++test('an expired session is rejected', async () => {
++  const store = new RedisSessionStore(fakeRedis(), 60);
++  await store.set({ id: 'old', userId: 'user-3', expiresAt: Date.now() - 1 });
++
++  await assert.rejects(requireSession(store, 'old'), Unauthorized);
++});
+",
+        "truncated": false,
+      },
+      "email": "ada@example.com",
+      "files": [
+        {
+          "additions": 7,
+          "binary": false,
+          "deletions": 3,
+          "path": "README.md",
+          "status": "modified",
+        },
+        {
+          "additions": 42,
+          "binary": false,
+          "deletions": 0,
+          "path": "test/session.test.ts",
+          "status": "added",
+        },
+      ],
+      "sha": "9b3808b9d4d86818a6f44592809eb69c8f3f96a0",
+      "shortSha": "9b3808b",
+      "subject": "Test cross-pod reads, restarts and expiry; document REDIS_URL",
+    },
+  ],
+  "diff": {
+    "bytes": 12673,
+    "omitted": [],
+    "text": "diff --git a/README.md b/README.md
+index 4204881..3e5b869 100644
+--- a/README.md
++++ b/README.md
+@@ -4,7 +4,11 @@ Signs users in and checks their session on every request.
+ 
+ ## Running
+ 
+-    npm start
++    REDIS_URL=redis://localhost:6379 npm start
+ 
+-Sessions live in memory, so run a single instance behind the load balancer
+-and keep sticky cookies switched on.
++Sessions live in Redis. Run as many instances as you like; no sticky
++cookies are needed. \`SESSION_TTL_SECONDS\` sets how long a session lasts
++(default: one day).
++
++Deploying this version signs everyone out once, because sessions held in
++memory by the old version are not copied to Redis.
+diff --git a/src/config.ts b/src/config.ts
+new file mode 100644
+index 0000000..9897bb3
+--- /dev/null
++++ b/src/config.ts
+@@ -0,0 +1,19 @@
++export interface Config {
++  port: number;
++  /** Where sessions are kept. Every pod must point at the same Redis. */
++  redisUrl: string;
++  /** How long a session lasts, in seconds. Redis expires the key for us. */
++  sessionTtlSeconds: number;
++}
++
++export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
++  const redisUrl = env.REDIS_URL;
++  if (!redisUrl) {
++    throw new Error('REDIS_URL is required: sessions are stored in Redis');
++  }
++  return {
++    port: Number(env.PORT ?? 3000),
++    redisUrl,
++    sessionTtlSeconds: Number(env.SESSION_TTL_SECONDS ?? 24 * 60 * 60),
++  };
++}
+diff --git a/src/middleware/auth.ts b/src/middleware/auth.ts
+index 9b114b3..2a64c44 100644
+--- a/src/middleware/auth.ts
++++ b/src/middleware/auth.ts
+@@ -3,9 +3,12 @@ import type { Session, SessionStore } from '../session/store.js';
+ export class Unauthorized extends Error {}
+ 
+ /** Returns the caller's session or throws if they aren't signed in. */
+-export function requireSession(store: SessionStore, sessionId: string | undefined): Session {
++export async function requireSession(
++  store: SessionStore,
++  sessionId: string | undefined,
++): Promise<Session> {
+   if (!sessionId) throw new Unauthorized('no session cookie');
+-  const session = store.get(sessionId);
++  const session = await store.get(sessionId);
+   if (!session) throw new Unauthorized('session expired');
+   return session;
+ }
+diff --git a/src/redis/client.ts b/src/redis/client.ts
+new file mode 100644
+index 0000000..afdad5b
+--- /dev/null
++++ b/src/redis/client.ts
+@@ -0,0 +1,23 @@
++/** The few Redis commands the session store needs. Small enough to fake in tests. */
++export interface RedisClient {
++  get(key: string): Promise<string | null>;
++  set(key: string, value: string, ttlSeconds: number): Promise<void>;
++  del(key: string): Promise<void>;
++}
++
++interface Connection {
++  send(command: string[]): Promise<string | null>;
++}
++
++/** Wraps a raw connection so callers never build command arrays by hand. */
++export function createRedisClient(connection: Connection): RedisClient {
++  return {
++    get: (key) => connection.send(['GET', key]),
++    async set(key, value, ttlSeconds) {
++      await connection.send(['SET', key, value, 'EX', String(ttlSeconds)]);
++    },
++    async del(key) {
++      await connection.send(['DEL', key]);
++    },
++  };
++}
+diff --git a/src/redis/connect.ts b/src/redis/connect.ts
+new file mode 100644
+index 0000000..9b356e5
+--- /dev/null
++++ b/src/redis/connect.ts
+@@ -0,0 +1,26 @@
++import { connect as tcpConnect } from 'node:net';
++
++/** Opens a connection to Redis. Kept tiny on purpose: one request at a time, no pooling. */
++export function connect(url: string) {
++  const { hostname, port } = new URL(url);
++  const socket = tcpConnect(Number(port || 6379), hostname);
++  return {
++    send(command: string[]): Promise<string | null> {
++      return new Promise((resolve, reject) => {
++        socket.once('error', reject);
++        socket.once('data', (data) => resolve(parseReply(data.toString())));
++        socket.write(encode(command));
++      });
++    },
++  };
++}
++
++function encode(command: string[]): string {
++  return \`*\${command.length}\\r\\n\` + command.map((part) => \`$\${part.length}\\r\\n\${part}\\r\\n\`).join('');
++}
++
++function parseReply(reply: string): string | null {
++  if (reply.startsWith('$-1')) return null;
++  if (reply.startsWith('$')) return reply.split('\\r\\n')[1] ?? null;
++  return reply.slice(1).trim();
++}
+diff --git a/src/routes/login.ts b/src/routes/login.ts
+index 8a3c77d..705e4b2 100644
+--- a/src/routes/login.ts
++++ b/src/routes/login.ts
+@@ -1,8 +1,5 @@
+ import { randomUUID } from 'node:crypto';
+ import type { Session, SessionStore } from '../session/store.js';
+-import { stickyCookie } from '../session/sticky.js';
+-
+-const ONE_DAY = 24 * 60 * 60 * 1000;
+ 
+ export interface LoginResult {
+   session: Session;
+@@ -10,11 +7,19 @@ export interface LoginResult {
+ }
+ 
+ /** Starts a session for a user who has already proved who they are. */
+-export function login(store: SessionStore, userId: string, podId: string): LoginResult {
+-  const session: Session = { id: randomUUID(), userId, expiresAt: Date.now() + ONE_DAY };
+-  store.set(session);
++export async function login(
++  store: SessionStore,
++  userId: string,
++  ttlSeconds: number,
++): Promise<LoginResult> {
++  const session: Session = {
++    id: randomUUID(),
++    userId,
++    expiresAt: Date.now() + ttlSeconds * 1000,
++  };
++  await store.set(session);
+   return {
+     session,
+-    cookies: [\`sid=\${session.id}; Path=/; HttpOnly\`, stickyCookie(podId)],
++    cookies: [\`sid=\${session.id}; Path=/; HttpOnly\`],
+   };
+ }
+diff --git a/src/server.ts b/src/server.ts
+index b4c1bbb..acc1a24 100644
+--- a/src/server.ts
++++ b/src/server.ts
+@@ -1,10 +1,17 @@
+ import { createServer } from 'node:http';
++import { loadConfig } from './config.js';
+ import { requireSession, Unauthorized } from './middleware/auth.js';
++import { createRedisClient } from './redis/client.js';
++import { connect } from './redis/connect.js';
+ import { login } from './routes/login.js';
+-import { SessionStore } from './session/store.js';
++import { RedisSessionStore } from './session/store.js';
+ 
+-const store = new SessionStore();
+-const podId = process.env.POD_ID ?? 'pod-0';
++const config = loadConfig();
++// Every pod builds its store from the same REDIS_URL, so any pod can serve any user.
++const store = new RedisSessionStore(
++  createRedisClient(connect(config.redisUrl)),
++  config.sessionTtlSeconds,
++);
+ 
+ function cookie(header: string | undefined, name: string): string | undefined {
+   return header
+@@ -13,15 +20,16 @@ function cookie(header: string | undefined, name: string): string | undefined {
+     .find(([key]) => key === name)?.[1];
+ }
+ 
+-export const server = createServer((req, res) => {
++export const server = createServer(async (req, res) => {
+   try {
+     if (req.url === '/login' && req.method === 'POST') {
+-      const result = login(store, String(req.headers['x-user-id']), podId);
++      const userId = String(req.headers['x-user-id']);
++      const result = await login(store, userId, config.sessionTtlSeconds);
+       res.setHeader('Set-Cookie', result.cookies);
+       res.end('signed in');
+       return;
+     }
+-    const session = requireSession(store, cookie(req.headers.cookie, 'sid'));
++    const session = await requireSession(store, cookie(req.headers.cookie, 'sid'));
+     res.end(\`hello \${session.userId}\`);
+   } catch (error) {
+     res.statusCode = error instanceof Unauthorized ? 401 : 500;
+@@ -29,4 +37,4 @@ export const server = createServer((req, res) => {
+   }
+ });
+ 
+-server.listen(Number(process.env.PORT ?? 3000));
++server.listen(config.port);
+diff --git a/src/session/memory-store.ts b/src/session/memory-store.ts
+new file mode 100644
+index 0000000..8b366af
+--- /dev/null
++++ b/src/session/memory-store.ts
+@@ -0,0 +1,23 @@
++import type { Session, SessionStore } from './store.js';
++
++/** The old in-process store, kept for tests and local development only. */
++export class MemorySessionStore implements SessionStore {
++  private readonly sessions = new Map<string, Session>();
++
++  async get(id: string): Promise<Session | undefined> {
++    const session = this.sessions.get(id);
++    if (session && session.expiresAt < Date.now()) {
++      this.sessions.delete(id);
++      return undefined;
++    }
++    return session;
++  }
++
++  async set(session: Session): Promise<void> {
++    this.sessions.set(session.id, session);
++  }
++
++  async delete(id: string): Promise<void> {
++    this.sessions.delete(id);
++  }
++}
+diff --git a/src/session/sticky.ts b/src/session/sticky.ts
+deleted file mode 100644
+index d4ba608..0000000
+--- a/src/session/sticky.ts
++++ /dev/null
+@@ -1,10 +0,0 @@
+-/** Name of the cookie the load balancer uses to pin a user to one pod. */
+-export const STICKY_COOKIE = 'pod';
+-
+-/**
+- * Sessions live in one pod's memory, so every request from a user has to reach the pod
+- * that signed them in. This cookie tells the load balancer which pod that is.
+- */
+-export function stickyCookie(podId: string): string {
+-  return \`\${STICKY_COOKIE}=\${podId}; Path=/; HttpOnly\`;
+-}
+diff --git a/src/session/store.ts b/src/session/store.ts
+index a0b2e0a..46139c8 100644
+--- a/src/session/store.ts
++++ b/src/session/store.ts
+@@ -1,27 +1,40 @@
++import type { RedisClient } from '../redis/client.js';
++
+ export interface Session {
+   id: string;
+   userId: string;
+   expiresAt: number;
+ }
+ 
+-/** Keeps sessions in a Map inside the process. Everything is lost on restart. */
+-export class SessionStore {
+-  private readonly sessions = new Map<string, Session>();
++/** Where sessions are kept. Every method is async because the store may be remote. */
++export interface SessionStore {
++  get(id: string): Promise<Session | undefined>;
++  set(session: Session): Promise<void>;
++  delete(id: string): Promise<void>;
++}
++
++const key = (id: string) => \`session:\${id}\`;
++
++/** Keeps sessions in Redis, so they survive a restart and every pod sees the same ones. */
++export class RedisSessionStore implements SessionStore {
++  constructor(
++    private readonly redis: RedisClient,
++    private readonly ttlSeconds: number,
++  ) {}
+ 
+-  get(id: string): Session | undefined {
+-    const session = this.sessions.get(id);
+-    if (session && session.expiresAt < Date.now()) {
+-      this.sessions.delete(id);
+-      return undefined;
+-    }
+-    return session;
++  async get(id: string): Promise<Session | undefined> {
++    const raw = await this.redis.get(key(id));
++    if (raw === null) return undefined;
++    const session = JSON.parse(raw) as Session;
++    // Redis expires keys for us; this guards against clock skew between pods.
++    return session.expiresAt < Date.now() ? undefined : session;
+   }
+ 
+-  set(session: Session): void {
+-    this.sessions.set(session.id, session);
++  async set(session: Session): Promise<void> {
++    await this.redis.set(key(session.id), JSON.stringify(session), this.ttlSeconds);
+   }
+ 
+-  delete(id: string): void {
+-    this.sessions.delete(id);
++  async delete(id: string): Promise<void> {
++    await this.redis.del(key(id));
+   }
+ }
+diff --git a/test/session.test.ts b/test/session.test.ts
+new file mode 100644
+index 0000000..6e4a7e3
+--- /dev/null
++++ b/test/session.test.ts
+@@ -0,0 +1,42 @@
++import assert from 'node:assert/strict';
++import { test } from 'node:test';
++import type { RedisClient } from '../src/redis/client.js';
++import { login } from '../src/routes/login.js';
++import { requireSession, Unauthorized } from '../src/middleware/auth.js';
++import { RedisSessionStore } from '../src/session/store.js';
++
++/** One fake Redis shared by several stores stands in for several pods. */
++function fakeRedis(): RedisClient {
++  const data = new Map<string, string>();
++  return {
++    get: async (key) => data.get(key) ?? null,
++    set: async (key, value) => void data.set(key, value),
++    del: async (key) => void data.delete(key),
++  };
++}
++
++test('a session written by one pod is readable from another', async () => {
++  const redis = fakeRedis();
++  const podA = new RedisSessionStore(redis, 60);
++  const podB = new RedisSessionStore(redis, 60);
++
++  const { session } = await login(podA, 'user-1', 60);
++
++  assert.equal((await requireSession(podB, session.id)).userId, 'user-1');
++});
++
++test('a session survives the store being rebuilt', async () => {
++  const redis = fakeRedis();
++  const { session } = await login(new RedisSessionStore(redis, 60), 'user-2', 60);
++
++  const afterRestart = new RedisSessionStore(redis, 60);
++
++  assert.equal((await afterRestart.get(session.id))?.userId, 'user-2');
++});
++
++test('an expired session is rejected', async () => {
++  const store = new RedisSessionStore(fakeRedis(), 60);
++  await store.set({ id: 'old', userId: 'user-3', expiresAt: Date.now() - 1 });
++
++  await assert.rejects(requireSession(store, 'old'), Unauthorized);
++});
+",
+    "truncated": false,
+  },
+  "files": [
+    {
+      "additions": 7,
+      "binary": false,
+      "deletions": 3,
+      "language": "markdown",
+      "path": "README.md",
+      "status": "modified",
+    },
+    {
+      "additions": 19,
+      "binary": false,
+      "deletions": 0,
+      "language": "typescript",
+      "path": "src/config.ts",
+      "status": "added",
+    },
+    {
+      "additions": 5,
+      "binary": false,
+      "deletions": 2,
+      "language": "typescript",
+      "path": "src/middleware/auth.ts",
+      "status": "modified",
+    },
+    {
+      "additions": 23,
+      "binary": false,
+      "deletions": 0,
+      "language": "typescript",
+      "path": "src/redis/client.ts",
+      "status": "added",
+    },
+    {
+      "additions": 26,
+      "binary": false,
+      "deletions": 0,
+      "language": "typescript",
+      "path": "src/redis/connect.ts",
+      "status": "added",
+    },
+    {
+      "additions": 12,
+      "binary": false,
+      "deletions": 7,
+      "language": "typescript",
+      "path": "src/routes/login.ts",
+      "status": "modified",
+    },
+    {
+      "additions": 15,
+      "binary": false,
+      "deletions": 7,
+      "language": "typescript",
+      "path": "src/server.ts",
+      "status": "modified",
+    },
+    {
+      "additions": 23,
+      "binary": false,
+      "deletions": 0,
+      "language": "typescript",
+      "path": "src/session/memory-store.ts",
+      "status": "added",
+    },
+    {
+      "additions": 0,
+      "binary": false,
+      "deletions": 10,
+      "language": "typescript",
+      "path": "src/session/sticky.ts",
+      "status": "removed",
+    },
+    {
+      "additions": 27,
+      "binary": false,
+      "deletions": 14,
+      "language": "typescript",
+      "path": "src/session/store.ts",
+      "status": "modified",
+    },
+    {
+      "additions": 42,
+      "binary": false,
+      "deletions": 0,
+      "language": "typescript",
+      "path": "test/session.test.ts",
+      "status": "added",
+    },
+  ],
+  "notes": [],
+  "priorities": [],
+  "range": {
+    "base": "main",
+    "baseSha": "985f146dbdfdffe263fe8ff021c2e6368238b4af",
+    "commits": [
+      "8f0e67ea7f73e6609f6c441a9420f4064eab8639",
+      "e11d4c0cb7a4e078e407e3f38831b29df9bf3916",
+      "f34b9d8c5f49102a47f7aa447af2d0e58d7109ad",
+      "9b3808b9d4d86818a6f44592809eb69c8f3f96a0",
+    ],
+    "head": "feature/redis-sessions",
+    "headSha": "9b3808b9d4d86818a6f44592809eb69c8f3f96a0",
+  },
+  "repoRoot": "<root>",
+  "symbols": [
+    {
+      "file": "src/config.ts",
+      "kind": "interface",
+      "lines": [
+        1,
+        7,
+      ],
+      "name": "Config",
+    },
+    {
+      "file": "src/config.ts",
+      "kind": "function",
+      "lines": [
+        9,
+        19,
+      ],
+      "name": "loadConfig",
+    },
+    {
+      "file": "src/middleware/auth.ts",
+      "kind": "function",
+      "lines": [
+        6,
+        14,
+      ],
+      "name": "requireSession",
+    },
+    {
+      "file": "src/redis/client.ts",
+      "kind": "interface",
+      "lines": [
+        2,
+        6,
+      ],
+      "name": "RedisClient",
+    },
+    {
+      "file": "src/redis/client.ts",
+      "kind": "interface",
+      "lines": [
+        8,
+        12,
+      ],
+      "name": "Connection",
+    },
+    {
+      "file": "src/redis/client.ts",
+      "kind": "function",
+      "lines": [
+        13,
+        23,
+      ],
+      "name": "createRedisClient",
+    },
+    {
+      "file": "src/redis/connect.ts",
+      "kind": "function",
+      "lines": [
+        4,
+        16,
+      ],
+      "name": "connect",
+    },
+    {
+      "file": "src/redis/connect.ts",
+      "kind": "function",
+      "lines": [
+        18,
+        20,
+      ],
+      "name": "encode",
+    },
+    {
+      "file": "src/redis/connect.ts",
+      "kind": "function",
+      "lines": [
+        22,
+        26,
+      ],
+      "name": "parseReply",
+    },
+    {
+      "file": "src/routes/login.ts",
+      "kind": "function",
+      "lines": [
+        10,
+        25,
+      ],
+      "name": "login",
+    },
+    {
+      "file": "src/server.ts",
+      "kind": "const",
+      "lines": [
+        9,
+        10,
+      ],
+      "name": "config",
+    },
+    {
+      "file": "src/server.ts",
+      "kind": "const",
+      "lines": [
+        11,
+        14,
+      ],
+      "name": "store",
+    },
+    {
+      "file": "src/server.ts",
+      "kind": "const",
+      "lines": [
+        23,
+        40,
+      ],
+      "name": "server",
+    },
+    {
+      "file": "src/session/memory-store.ts",
+      "kind": "class",
+      "lines": [
+        4,
+        23,
+      ],
+      "name": "MemorySessionStore",
+    },
+    {
+      "file": "src/session/store.ts",
+      "kind": "interface",
+      "lines": [
+        3,
+        9,
+      ],
+      "name": "Session",
+    },
+    {
+      "file": "src/session/store.ts",
+      "kind": "interface",
+      "lines": [
+        10,
+        14,
+      ],
+      "name": "SessionStore",
+    },
+    {
+      "file": "src/session/store.ts",
+      "kind": "const",
+      "lines": [
+        16,
+        18,
+      ],
+      "name": "key",
+    },
+    {
+      "file": "src/session/store.ts",
+      "kind": "class",
+      "lines": [
+        19,
+        40,
+      ],
+      "name": "RedisSessionStore",
+    },
+    {
+      "file": "test/session.test.ts",
+      "kind": "function",
+      "lines": [
+        9,
+        42,
+      ],
+      "name": "fakeRedis",
+    },
+  ],
+  "version": 1,
+}
+`;

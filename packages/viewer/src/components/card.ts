@@ -1,0 +1,367 @@
+import { FASTElement, css, html, observable, repeat, when } from '@microsoft/fast-element';
+import { formatRef, shortSha, type BodyCard, type Card, type CodeRef, type Priority } from '@awt/schema';
+import type { Host } from '../host.js';
+import { BACK_COMPAT_LABEL, baseStyles, emit } from './shared.js';
+
+/**
+ * `<awt-card>`: one strategy or change card in full. Fixed fields, always in the same order:
+ * description, trade-offs, systemic effect, fit against priorities, code.
+ */
+export class AwtCard extends FASTElement {
+  declare card: BodyCard | null;
+  declare cards: Card[];
+  declare priorities: Priority[];
+  declare sectionTitle: string;
+  declare sectionProblem: string;
+  declare position: string;
+  declare canPrev: boolean;
+  declare canNext: boolean;
+  declare hostApi: Host | null;
+
+  get role(): string {
+    return this.card?.kind === 'change' ? this.card.role : 'strategy';
+  }
+
+  get fitRows() {
+    const labels = new Map((this.priorities ?? []).map((p) => [p.id, p.label]));
+    return (this.card?.fit.byPriority ?? []).map((entry) => ({ ...entry, label: labels.get(entry.priority) ?? entry.priority }));
+  }
+
+  get builds(): Card[] {
+    const ids = this.card?.dependsOn ?? [];
+    return (this.cards ?? []).filter((c) => ids.includes(c.id));
+  }
+
+  can(action: 'openRef' | 'openCommitDiff'): boolean {
+    return this.hostApi?.can(action) ?? false;
+  }
+
+  editorLinks(ref: CodeRef) {
+    return ref.role === 'removed' ? [] : (this.hostApi?.editorLinks(ref.file, ref.lines?.[0]) ?? []);
+  }
+
+  openRef(ref: CodeRef) {
+    emit(this, 'awt-action', { type: 'openRef', file: ref.file, commit: ref.commit, ...(ref.lines ? { lines: ref.lines } : {}), ...(ref.role === 'removed' ? { removed: true } : {}) });
+  }
+
+  openDiff(ref: CodeRef) {
+    emit(this, 'awt-action', { type: 'openCommitDiff', file: ref.file, commit: ref.commit });
+  }
+
+  go(id: string) {
+    emit(this, 'awt-select', { id });
+  }
+
+  move(delta: 1 | -1) {
+    emit(this, 'awt-move', { delta });
+  }
+
+  cardChanged() {
+    this.scrollTop = 0;
+  }
+}
+for (const name of ['card', 'cards', 'priorities', 'sectionTitle', 'sectionProblem', 'position', 'canPrev', 'canNext', 'hostApi']) {
+  observable(AwtCard.prototype, name);
+}
+
+type Tradeoff = BodyCard['tradeoffs'][number];
+type Api = BodyCard['systemic']['api'][number];
+type FitRow = AwtCard['fitRows'][number];
+
+AwtCard.define({
+  name: 'awt-card',
+  template: html<AwtCard>`${when(
+    (x) => x.card,
+    html<AwtCard>`
+      <article>
+        <header>
+          <p class="kicker">
+            <span class="tag">${(x) => x.role}</span>
+            ${when(
+              (x) => x.sectionTitle,
+              html<AwtCard>`<span class="serves" title="${(x) => x.sectionProblem}">Solves: <strong>${(x) => x.sectionTitle}</strong></span>`,
+            )}
+            <span class="position muted">${(x) => x.position}</span>
+          </p>
+          <h1>${(x) => x.card!.title}</h1>
+          <p class="badges">
+            <awt-fit-badge rating="${(x) => x.card!.fit.rating}" label="fit: ${(x) => x.card!.fit.rating}"></awt-fit-badge>
+            <span class="tag ${(x) => x.card!.systemic.backCompat}">${(x) => BACK_COMPAT_LABEL[x.card!.systemic.backCompat]}</span>
+            ${repeat((x) => x.card!.systemic.areas, html<string>`<span class="tag">${(area) => area}</span>`)}
+          </p>
+        </header>
+
+        <p class="description">${(x) => x.card!.description}</p>
+
+        <section aria-label="Trade-offs">
+          <h2>Trade-offs</h2>
+          <table class="tradeoffs">
+            <thead>
+              <tr>
+                <th scope="col">Pro</th>
+                <th scope="col">Con</th>
+              </tr>
+            </thead>
+            <tbody>
+              ${repeat(
+                (x) => x.card!.tradeoffs,
+                html<Tradeoff>`<tr>
+                  <td>${(t) => t.pro}</td>
+                  <td>${(t) => t.con}</td>
+                </tr>`,
+              )}
+            </tbody>
+          </table>
+        </section>
+
+        <section aria-label="Systemic effect">
+          <h2>Systemic effect</h2>
+          <p>${(x) => x.card!.systemic.summary}</p>
+          ${when(
+            (x) => x.card!.systemic.api.length > 0,
+            html<AwtCard>`<ul class="api">
+              ${repeat(
+                (x) => x.card!.systemic.api,
+                html<Api>`<li>
+                  <code>${(a) => a.symbol}</code> ${(a) => a.change}
+                  ${when((a) => a.breaking, html`<span class="tag breaking">breaking</span>`)}
+                </li>`,
+              )}
+            </ul>`,
+          )}
+        </section>
+
+        <section aria-label="Fit against priorities">
+          <h2>Fit against priorities</h2>
+          ${when(
+            (x) => x.fitRows.length > 0,
+            html<AwtCard>`<table class="fit">
+              <tbody>
+                ${repeat(
+                  (x) => x.fitRows,
+                  html<FitRow>`<tr>
+                    <th scope="row">${(f) => f.label}</th>
+                    <td><awt-fit-badge rating="${(f) => f.rating}"></awt-fit-badge></td>
+                    <td>${(f) => f.reason}</td>
+                  </tr>`,
+                )}
+              </tbody>
+            </table>`,
+          )}
+          ${when(
+            (x) => x.card!.fit.missingInfo.length > 0,
+            html<AwtCard>`<div class="missing">
+              <strong>Missing information</strong>
+              <ul>
+                ${repeat((x) => x.card!.fit.missingInfo, html<string>`<li>${(m) => m}</li>`)}
+              </ul>
+            </div>`,
+          )}
+        </section>
+
+        <section aria-label="Code">
+          <h2>Code</h2>
+          <ul class="refs">
+            ${repeat(
+              (x) => x.card!.refs,
+              html<CodeRef, AwtCard>`<li>
+                <button
+                  class="ref"
+                  data-ref="${(r) => r.file}"
+                  ?disabled="${(_r, c) => !c.parent.can('openRef')}"
+                  title="Open ${(r) => formatRef(r.file, r.lines)} as of ${(r) => shortSha(r.commit)}"
+                  @click="${(r, c) => c.parent.openRef(r)}"
+                >
+                  <span class="tag ${(r) => r.role}">${(r) => r.role}</span>
+                  ${when((r) => r.label, html<CodeRef>`<span class="ref-label">${(r) => r.label}</span>`)}
+                  <code>${(r) => formatRef(r.file, r.lines)}</code>
+                </button>
+                ${when(
+                  (_r, c) => (c.parent as AwtCard).can('openCommitDiff'),
+                  html<CodeRef, AwtCard>`<button
+                    class="mini"
+                    title="What commit ${(r) => shortSha(r.commit)} changed in this file"
+                    @click="${(r, c) => c.parent.openDiff(r)}"
+                  >
+                    diff <code>${(r) => shortSha(r.commit)}</code>
+                  </button>`,
+                )}
+                ${repeat(
+                  (r, c) => (c.parent as AwtCard).editorLinks(r),
+                  html<{ label: string; href: string }>`<a class="mini" href="${(l) => l.href}">${(l) => l.label}</a>`,
+                )}
+              </li>`,
+            )}
+          </ul>
+        </section>
+
+        ${when(
+          (x) => x.builds.length > 0,
+          html<AwtCard>`<p class="builds">
+            <span class="muted">Builds on:</span>
+            ${repeat(
+              (x) => x.builds,
+              html<Card, AwtCard>`<button class="link" @click="${(b, c) => c.parent.go(b.id)}">${(b) => b.title}</button>`,
+            )}
+          </p>`,
+        )}
+
+        <footer>
+          <button ?disabled="${(x) => !x.canPrev}" @click="${(x) => x.move(-1)}" title="Previous card (k)">← Previous</button>
+          <button class="primary" ?disabled="${(x) => !x.canNext}" @click="${(x) => x.move(1)}" title="Next card (j)">Next →</button>
+        </footer>
+      </article>
+    `,
+  )}`,
+  styles: [
+    baseStyles,
+    css`
+      :host {
+        display: block;
+        overflow-y: auto;
+        height: 100%;
+      }
+      article {
+        max-width: 760px;
+        margin: 0 auto;
+        padding: 18px 24px 28px;
+        line-height: 1.5;
+      }
+      .kicker {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 8px;
+      }
+      .serves {
+        color: var(--awt-muted);
+      }
+      .serves strong {
+        color: var(--awt-fg);
+        font-weight: 600;
+      }
+      .position {
+        margin-left: auto;
+      }
+      h1 {
+        font-size: 1.5em;
+        font-weight: 600;
+        line-height: 1.25;
+        margin: 8px 0;
+      }
+      .badges {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 6px;
+        align-items: center;
+      }
+      .description {
+        font-size: 1.08em;
+        margin: 16px 0 4px;
+      }
+      h2 {
+        font-size: 0.8em;
+        font-weight: 600;
+        text-transform: uppercase;
+        letter-spacing: 0.05em;
+        color: var(--awt-muted);
+        margin: 20px 0 6px;
+      }
+      table {
+        width: 100%;
+        border-collapse: collapse;
+      }
+      th,
+      td {
+        text-align: left;
+        vertical-align: top;
+        padding: 6px 10px;
+        border: 1px solid var(--awt-border);
+      }
+      thead th {
+        background: var(--awt-panel);
+        font-weight: 600;
+        width: 50%;
+      }
+      .tradeoffs thead th:first-child {
+        color: var(--awt-added);
+      }
+      .tradeoffs thead th:last-child {
+        color: var(--awt-removed);
+      }
+      .fit th {
+        font-weight: 600;
+        white-space: nowrap;
+        width: 1%;
+      }
+      .fit td:nth-child(2) {
+        width: 1%;
+      }
+      .api,
+      .refs,
+      .missing ul {
+        margin: 6px 0 0;
+        padding-left: 18px;
+      }
+      .missing {
+        margin-top: 8px;
+        padding: 8px 10px;
+        border-left: 3px solid var(--awt-unknown);
+        background: var(--awt-panel);
+      }
+      .refs {
+        list-style: none;
+        padding: 0;
+      }
+      .refs li {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 6px;
+        margin: 4px 0;
+      }
+      .ref {
+        display: inline-flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 6px;
+        padding: 4px 8px;
+        text-align: left;
+      }
+      .ref code {
+        color: var(--awt-link);
+      }
+      .ref-label {
+        font-weight: 600;
+      }
+      .mini {
+        font-size: 0.88em;
+        padding: 2px 7px;
+        color: var(--awt-muted);
+        text-decoration: none;
+        border: 1px solid var(--awt-border);
+        border-radius: 4px;
+      }
+      .builds {
+        margin-top: 18px;
+        display: flex;
+        flex-wrap: wrap;
+        gap: 6px;
+        align-items: center;
+      }
+      .link {
+        border: none;
+        padding: 0 2px;
+        color: var(--awt-link);
+        text-decoration: underline;
+      }
+      footer {
+        display: flex;
+        justify-content: space-between;
+        margin-top: 26px;
+        padding-top: 14px;
+        border-top: 1px solid var(--awt-border);
+      }
+    `,
+  ],
+});

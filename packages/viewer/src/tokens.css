@@ -1,0 +1,84 @@
+/* Design tokens. Inside VS Code / Cursor the --vscode-* variables win, so the viewer follows the
+   light, dark and high-contrast themes. In a plain browser the fallbacks below are used. */
+:root {
+  color-scheme: light dark;
+  --awt-f-bg: #ffffff;
+  --awt-f-fg: #1f2328;
+  --awt-f-muted: #59636e;
+  --awt-f-panel: #f6f8fa;
+  --awt-f-border: #d1d9e0;
+  --awt-f-accent: #0969da;
+  --awt-f-hover: #eaeef2;
+  --awt-f-active: #ddf4ff;
+  --awt-f-active-fg: #1f2328;
+  --awt-f-button: #0969da;
+  --awt-f-button-fg: #ffffff;
+  --awt-f-added: #1a7f37;
+  --awt-f-modified: #9a6700;
+  --awt-f-removed: #cf222e;
+  --awt-f-unchanged: #818b98;
+  --awt-f-warn-bg: #fff8c5;
+  --awt-f-warn-fg: #3b2300;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --awt-f-bg: #0d1117;
+    --awt-f-fg: #e6edf3;
+    --awt-f-muted: #9198a1;
+    --awt-f-panel: #151b23;
+    --awt-f-border: #3d444d;
+    --awt-f-accent: #4493f8;
+    --awt-f-hover: #1f262e;
+    --awt-f-active: #1c3a5e;
+    --awt-f-active-fg: #e6edf3;
+    --awt-f-button: #1f6feb;
+    --awt-f-button-fg: #ffffff;
+    --awt-f-added: #3fb950;
+    --awt-f-modified: #d29922;
+    --awt-f-removed: #f85149;
+    --awt-f-unchanged: #7d8590;
+    --awt-f-warn-bg: #3a2d00;
+    --awt-f-warn-fg: #f0d98c;
+  }
+}
+:root {
+  --awt-font: var(--vscode-font-family, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif);
+  --awt-mono: var(--vscode-editor-font-family, ui-monospace, SFMono-Regular, Menlo, Consolas, monospace);
+  --awt-size: var(--vscode-font-size, 13px);
+  --awt-bg: var(--vscode-editor-background, var(--awt-f-bg));
+  --awt-fg: var(--vscode-editor-foreground, var(--awt-f-fg));
+  --awt-muted: var(--vscode-descriptionForeground, var(--awt-f-muted));
+  --awt-panel: var(--vscode-sideBar-background, var(--awt-f-panel));
+  --awt-border: var(--vscode-contrastBorder, var(--vscode-panel-border, var(--awt-f-border)));
+  --awt-accent: var(--vscode-focusBorder, var(--awt-f-accent));
+  --awt-link: var(--vscode-textLink-foreground, var(--awt-f-accent));
+  --awt-hover: var(--vscode-list-hoverBackground, var(--awt-f-hover));
+  --awt-active: var(--vscode-list-activeSelectionBackground, var(--awt-f-active));
+  --awt-active-fg: var(--vscode-list-activeSelectionForeground, var(--awt-f-active-fg));
+  --awt-button: var(--vscode-button-background, var(--awt-f-button));
+  --awt-button-fg: var(--vscode-button-foreground, var(--awt-f-button-fg));
+  --awt-added: var(--vscode-gitDecoration-addedResourceForeground, var(--awt-f-added));
+  --awt-modified: var(--vscode-gitDecoration-modifiedResourceForeground, var(--awt-f-modified));
+  --awt-removed: var(--vscode-gitDecoration-deletedResourceForeground, var(--awt-f-removed));
+  --awt-unchanged: var(--awt-f-unchanged);
+  --awt-good: var(--awt-added);
+  --awt-mixed: var(--awt-modified);
+  --awt-poor: var(--awt-removed);
+  --awt-unknown: var(--awt-unchanged);
+  --awt-warn-bg: var(--vscode-inputValidation-warningBackground, var(--awt-f-warn-bg));
+  --awt-warn-fg: var(--vscode-inputValidation-warningForeground, var(--awt-f-warn-fg));
+}
+html,
+body {
+  height: 100%;
+  margin: 0;
+  padding: 0;
+  background: var(--awt-bg);
+  color: var(--awt-fg);
+  font-family: var(--awt-font);
+  font-size: var(--awt-size);
+}
+awt-app {
+  display: block;
+  height: 100vh;
+}

@@ -1,0 +1,36 @@
+{
+  "name": "architectural-walkthrough",
+  "private": true,
+  "version": "0.1.0",
+  "description": "Architectural tours of a branch's changes: a checked-in walkthrough file, the awt CLI, and a VS Code / Cursor viewer.",
+  "type": "module",
+  "packageManager": "pnpm@12.29.0",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "build": "pnpm run build:libs && pnpm --filter @awt/viewer build && pnpm --filter architectural-walkthrough build",
+    "build:libs": "node scripts/embed-instructions.mjs && tsc -b packages/schema packages/core packages/mcp packages/cli && node packages/schema/dist/write-json-schema.js",
+    "typecheck": "pnpm run build:libs && pnpm --filter @awt/viewer typecheck && pnpm --filter architectural-walkthrough typecheck",
+    "lint": "eslint .",
+    "test": "vitest run",
+    "test:viewer": "pnpm --filter @awt/viewer test:e2e",
+    "test:vscode": "pnpm --filter architectural-walkthrough test",
+    "test:all": "pnpm test && pnpm test:viewer && pnpm test:vscode",
+    "fixtures": "node examples/make-fixtures.ts --with-walkthrough",
+    "awt": "node packages/cli/dist/bin.js",
+    "package": "pnpm run build && pnpm --filter architectural-walkthrough package",
+    "publish:vsce": "pnpm --filter architectural-walkthrough publish:vsce",
+    "publish:ovsx": "pnpm --filter architectural-walkthrough publish:ovsx"
+  },
+  "devDependencies": {
+    "@eslint/js": "latest",
+    "@types/node": "^24.0.0",
+    "eslint": "latest",
+    "jsdom": "latest",
+    "mermaid": "latest",
+    "typescript": "~6.0.0",
+    "typescript-eslint": "latest",
+    "vitest": "latest"
+  }
+}

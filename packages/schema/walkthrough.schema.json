@@ -1,0 +1,1019 @@
+{
+  "$id": "https://raw.githubusercontent.com/architectural-walkthrough/architectural-walkthrough/main/packages/schema/walkthrough.schema.json",
+  "title": "Architectural walkthrough",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "$schema": {
+      "type": "string"
+    },
+    "version": {
+      "type": "number",
+      "const": 1
+    },
+    "title": {
+      "type": "string",
+      "minLength": 1
+    },
+    "range": {
+      "type": "object",
+      "properties": {
+        "base": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Base branch name, normally \"main\"."
+        },
+        "baseSha": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{7,40}$",
+          "description": "Merge-base with the base branch at generation time."
+        },
+        "head": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Branch the walkthrough describes."
+        },
+        "headSha": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{7,40}$"
+        },
+        "commits": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{7,40}$"
+          },
+          "description": "Commits in the range, oldest first."
+        }
+      },
+      "required": [
+        "base",
+        "baseSha",
+        "head",
+        "headSha",
+        "commits"
+      ]
+    },
+    "generatedAt": {
+      "type": "string",
+      "format": "date-time",
+      "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+    },
+    "generator": {
+      "type": "object",
+      "properties": {
+        "agent": {
+          "type": "string"
+        },
+        "model": {
+          "type": "string"
+        },
+        "instructionsVersion": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "agent"
+      ]
+    },
+    "sections": {
+      "minItems": 1,
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]*$"
+          },
+          "title": {
+            "type": "string",
+            "minLength": 1
+          },
+          "problem": {
+            "type": "string",
+            "minLength": 1,
+            "description": "One or two sentences on this sub-problem."
+          }
+        },
+        "required": [
+          "id",
+          "title",
+          "problem"
+        ]
+      }
+    },
+    "priorities": {
+      "default": [],
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]*$"
+          },
+          "label": {
+            "type": "string",
+            "minLength": 1
+          },
+          "weight": {
+            "default": 1,
+            "type": "number",
+            "minimum": 0
+          },
+          "description": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "label"
+        ]
+      }
+    },
+    "diagrams": {
+      "default": [],
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]*$"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "component",
+              "class",
+              "sequence",
+              "dataflow",
+              "state"
+            ]
+          },
+          "title": {
+            "type": "string",
+            "minLength": 1
+          },
+          "nodes": {
+            "minItems": 1,
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]*$"
+                },
+                "label": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "type": {
+                  "default": "module",
+                  "type": "string",
+                  "enum": [
+                    "module",
+                    "class",
+                    "interface",
+                    "function",
+                    "service",
+                    "datastore",
+                    "external",
+                    "actor"
+                  ]
+                },
+                "status": {
+                  "default": "unchanged",
+                  "type": "string",
+                  "enum": [
+                    "added",
+                    "modified",
+                    "removed",
+                    "unchanged"
+                  ]
+                },
+                "file": {
+                  "type": "string"
+                },
+                "lines": {
+                  "type": "array",
+                  "prefixItems": [
+                    {
+                      "type": "integer",
+                      "minimum": 1,
+                      "maximum": 9007199254740991
+                    },
+                    {
+                      "type": "integer",
+                      "minimum": 1,
+                      "maximum": 9007199254740991
+                    }
+                  ],
+                  "items": false,
+                  "minItems": 2,
+                  "maxItems": 2,
+                  "description": "Inclusive [start, end] line numbers, 1-based, at the commit the ref names."
+                },
+                "commits": {
+                  "default": [],
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "pattern": "^[0-9a-f]{7,40}$"
+                  }
+                },
+                "group": {
+                  "type": "string",
+                  "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]*$"
+                }
+              },
+              "required": [
+                "id",
+                "label"
+              ]
+            }
+          },
+          "edges": {
+            "default": [],
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "from": {
+                  "type": "string",
+                  "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]*$"
+                },
+                "to": {
+                  "type": "string",
+                  "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]*$"
+                },
+                "kind": {
+                  "default": "uses",
+                  "description": "calls | uses | extends | implements | reads | writes | emits ...",
+                  "type": "string"
+                },
+                "status": {
+                  "default": "unchanged",
+                  "type": "string",
+                  "enum": [
+                    "added",
+                    "modified",
+                    "removed",
+                    "unchanged"
+                  ]
+                },
+                "label": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "from",
+                "to"
+              ]
+            }
+          },
+          "messages": {
+            "default": [],
+            "description": "Sequence diagrams only: ordered messages.",
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "from": {
+                  "type": "string",
+                  "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]*$"
+                },
+                "to": {
+                  "type": "string",
+                  "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]*$"
+                },
+                "label": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "kind": {
+                  "default": "call",
+                  "type": "string",
+                  "enum": [
+                    "call",
+                    "return",
+                    "async"
+                  ]
+                },
+                "status": {
+                  "default": "unchanged",
+                  "type": "string",
+                  "enum": [
+                    "added",
+                    "modified",
+                    "removed",
+                    "unchanged"
+                  ]
+                }
+              },
+              "required": [
+                "from",
+                "to",
+                "label"
+              ]
+            }
+          },
+          "groups": {
+            "default": [],
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]*$"
+                },
+                "label": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              },
+              "required": [
+                "id",
+                "label"
+              ]
+            }
+          }
+        },
+        "required": [
+          "id",
+          "kind",
+          "title",
+          "nodes"
+        ]
+      }
+    },
+    "cards": {
+      "minItems": 3,
+      "type": "array",
+      "items": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]*$"
+              },
+              "kind": {
+                "type": "string",
+                "const": "intro"
+              },
+              "title": {
+                "type": "string",
+                "minLength": 1,
+                "description": "The headline, in plain words."
+              },
+              "problem": {
+                "type": "string",
+                "minLength": 1,
+                "description": "50-100 words: what is wrong today, who it hurts and why it needs fixing now."
+              },
+              "changes": {
+                "minItems": 2,
+                "maxItems": 5,
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "section": {
+                      "type": "string",
+                      "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]*$"
+                    },
+                    "what": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "why": {
+                      "type": "string",
+                      "minLength": 1
+                    }
+                  },
+                  "required": [
+                    "section",
+                    "what",
+                    "why"
+                  ]
+                }
+              },
+              "reviewFocus": {
+                "minItems": 1,
+                "maxItems": 3,
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              },
+              "links": {
+                "default": [],
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "label": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "url": {
+                      "type": "string",
+                      "format": "uri"
+                    }
+                  },
+                  "required": [
+                    "label",
+                    "url"
+                  ]
+                }
+              },
+              "diagram": {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string",
+                    "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]*$"
+                  },
+                  "focus": {
+                    "default": [],
+                    "description": "Node ids to highlight. Empty highlights every changed node.",
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]*$"
+                    }
+                  }
+                },
+                "required": [
+                  "id"
+                ]
+              }
+            },
+            "required": [
+              "id",
+              "kind",
+              "title",
+              "problem",
+              "changes",
+              "reviewFocus"
+            ]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]*$"
+              },
+              "title": {
+                "type": "string",
+                "minLength": 1
+              },
+              "description": {
+                "type": "string",
+                "minLength": 1,
+                "description": "50-100 words, high level: what changed and why it is needed for the problem."
+              },
+              "tradeoffs": {
+                "minItems": 1,
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "pro": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "con": {
+                      "type": "string",
+                      "minLength": 1
+                    }
+                  },
+                  "required": [
+                    "pro",
+                    "con"
+                  ]
+                }
+              },
+              "systemic": {
+                "type": "object",
+                "properties": {
+                  "summary": {
+                    "type": "string",
+                    "minLength": 1,
+                    "description": "One or two sentences on the effect on the wider system."
+                  },
+                  "api": {
+                    "default": [],
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "symbol": {
+                          "type": "string",
+                          "minLength": 1
+                        },
+                        "change": {
+                          "type": "string",
+                          "minLength": 1
+                        },
+                        "breaking": {
+                          "default": false,
+                          "type": "boolean"
+                        }
+                      },
+                      "required": [
+                        "symbol",
+                        "change"
+                      ]
+                    }
+                  },
+                  "backCompat": {
+                    "type": "string",
+                    "enum": [
+                      "compatible",
+                      "breaking",
+                      "migration-required",
+                      "unknown"
+                    ]
+                  },
+                  "areas": {
+                    "default": [],
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "enum": [
+                        "data",
+                        "performance",
+                        "security",
+                        "ops",
+                        "api",
+                        "config",
+                        "tests"
+                      ]
+                    }
+                  }
+                },
+                "required": [
+                  "summary",
+                  "backCompat"
+                ]
+              },
+              "fit": {
+                "type": "object",
+                "properties": {
+                  "rating": {
+                    "type": "string",
+                    "enum": [
+                      "good",
+                      "mixed",
+                      "poor",
+                      "unknown"
+                    ]
+                  },
+                  "byPriority": {
+                    "default": [],
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "priority": {
+                          "type": "string",
+                          "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]*$"
+                        },
+                        "rating": {
+                          "type": "string",
+                          "enum": [
+                            "good",
+                            "mixed",
+                            "poor",
+                            "unknown"
+                          ]
+                        },
+                        "reason": {
+                          "type": "string",
+                          "minLength": 1
+                        }
+                      },
+                      "required": [
+                        "priority",
+                        "rating",
+                        "reason"
+                      ]
+                    }
+                  },
+                  "missingInfo": {
+                    "default": [],
+                    "description": "Required and non-empty when rating is \"unknown\".",
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "minLength": 1
+                    }
+                  }
+                },
+                "required": [
+                  "rating"
+                ]
+              },
+              "refs": {
+                "minItems": 1,
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "file": {
+                      "type": "string",
+                      "minLength": 1,
+                      "description": "Path relative to the repo root."
+                    },
+                    "lines": {
+                      "type": "array",
+                      "prefixItems": [
+                        {
+                          "type": "integer",
+                          "minimum": 1,
+                          "maximum": 9007199254740991
+                        },
+                        {
+                          "type": "integer",
+                          "minimum": 1,
+                          "maximum": 9007199254740991
+                        }
+                      ],
+                      "items": false,
+                      "minItems": 2,
+                      "maxItems": 2,
+                      "description": "Inclusive [start, end] line numbers, 1-based, at the commit the ref names."
+                    },
+                    "commit": {
+                      "type": "string",
+                      "pattern": "^[0-9a-f]{7,40}$",
+                      "description": "Commit the file and line numbers are read from."
+                    },
+                    "label": {
+                      "type": "string"
+                    },
+                    "role": {
+                      "default": "modified",
+                      "type": "string",
+                      "enum": [
+                        "added",
+                        "modified",
+                        "removed",
+                        "context"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "file",
+                    "commit"
+                  ]
+                }
+              },
+              "diagram": {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string",
+                    "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]*$"
+                  },
+                  "focus": {
+                    "default": [],
+                    "description": "Node ids to highlight. Empty highlights every changed node.",
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]*$"
+                    }
+                  }
+                },
+                "required": [
+                  "id"
+                ]
+              },
+              "dependsOn": {
+                "default": [],
+                "description": "Ids of cards that should be read first.",
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]*$"
+                }
+              },
+              "kind": {
+                "type": "string",
+                "const": "strategy"
+              },
+              "section": {
+                "type": "null"
+              },
+              "role": {
+                "type": "null"
+              }
+            },
+            "required": [
+              "id",
+              "title",
+              "description",
+              "tradeoffs",
+              "systemic",
+              "fit",
+              "refs",
+              "kind"
+            ]
+          },
+          {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]*$"
+              },
+              "title": {
+                "type": "string",
+                "minLength": 1
+              },
+              "description": {
+                "type": "string",
+                "minLength": 1,
+                "description": "50-100 words, high level: what changed and why it is needed for the problem."
+              },
+              "tradeoffs": {
+                "minItems": 1,
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "pro": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "con": {
+                      "type": "string",
+                      "minLength": 1
+                    }
+                  },
+                  "required": [
+                    "pro",
+                    "con"
+                  ]
+                }
+              },
+              "systemic": {
+                "type": "object",
+                "properties": {
+                  "summary": {
+                    "type": "string",
+                    "minLength": 1,
+                    "description": "One or two sentences on the effect on the wider system."
+                  },
+                  "api": {
+                    "default": [],
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "symbol": {
+                          "type": "string",
+                          "minLength": 1
+                        },
+                        "change": {
+                          "type": "string",
+                          "minLength": 1
+                        },
+                        "breaking": {
+                          "default": false,
+                          "type": "boolean"
+                        }
+                      },
+                      "required": [
+                        "symbol",
+                        "change"
+                      ]
+                    }
+                  },
+                  "backCompat": {
+                    "type": "string",
+                    "enum": [
+                      "compatible",
+                      "breaking",
+                      "migration-required",
+                      "unknown"
+                    ]
+                  },
+                  "areas": {
+                    "default": [],
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "enum": [
+                        "data",
+                        "performance",
+                        "security",
+                        "ops",
+                        "api",
+                        "config",
+                        "tests"
+                      ]
+                    }
+                  }
+                },
+                "required": [
+                  "summary",
+                  "backCompat"
+                ]
+              },
+              "fit": {
+                "type": "object",
+                "properties": {
+                  "rating": {
+                    "type": "string",
+                    "enum": [
+                      "good",
+                      "mixed",
+                      "poor",
+                      "unknown"
+                    ]
+                  },
+                  "byPriority": {
+                    "default": [],
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "priority": {
+                          "type": "string",
+                          "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]*$"
+                        },
+                        "rating": {
+                          "type": "string",
+                          "enum": [
+                            "good",
+                            "mixed",
+                            "poor",
+                            "unknown"
+                          ]
+                        },
+                        "reason": {
+                          "type": "string",
+                          "minLength": 1
+                        }
+                      },
+                      "required": [
+                        "priority",
+                        "rating",
+                        "reason"
+                      ]
+                    }
+                  },
+                  "missingInfo": {
+                    "default": [],
+                    "description": "Required and non-empty when rating is \"unknown\".",
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "minLength": 1
+                    }
+                  }
+                },
+                "required": [
+                  "rating"
+                ]
+              },
+              "refs": {
+                "minItems": 1,
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "file": {
+                      "type": "string",
+                      "minLength": 1,
+                      "description": "Path relative to the repo root."
+                    },
+                    "lines": {
+                      "type": "array",
+                      "prefixItems": [
+                        {
+                          "type": "integer",
+                          "minimum": 1,
+                          "maximum": 9007199254740991
+                        },
+                        {
+                          "type": "integer",
+                          "minimum": 1,
+                          "maximum": 9007199254740991
+                        }
+                      ],
+                      "items": false,
+                      "minItems": 2,
+                      "maxItems": 2,
+                      "description": "Inclusive [start, end] line numbers, 1-based, at the commit the ref names."
+                    },
+                    "commit": {
+                      "type": "string",
+                      "pattern": "^[0-9a-f]{7,40}$",
+                      "description": "Commit the file and line numbers are read from."
+                    },
+                    "label": {
+                      "type": "string"
+                    },
+                    "role": {
+                      "default": "modified",
+                      "type": "string",
+                      "enum": [
+                        "added",
+                        "modified",
+                        "removed",
+                        "context"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "file",
+                    "commit"
+                  ]
+                }
+              },
+              "diagram": {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string",
+                    "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]*$"
+                  },
+                  "focus": {
+                    "default": [],
+                    "description": "Node ids to highlight. Empty highlights every changed node.",
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]*$"
+                    }
+                  }
+                },
+                "required": [
+                  "id"
+                ]
+              },
+              "dependsOn": {
+                "default": [],
+                "description": "Ids of cards that should be read first.",
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]*$"
+                }
+              },
+              "kind": {
+                "type": "string",
+                "const": "change"
+              },
+              "section": {
+                "type": "string",
+                "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]*$",
+                "description": "A declared section id, \"cross-cutting\" or \"verification\"."
+              },
+              "role": {
+                "type": "string",
+                "enum": [
+                  "key",
+                  "supporting",
+                  "effect",
+                  "cross-cutting",
+                  "verification"
+                ]
+              }
+            },
+            "required": [
+              "id",
+              "title",
+              "description",
+              "tradeoffs",
+              "systemic",
+              "fit",
+              "refs",
+              "kind",
+              "section",
+              "role"
+            ]
+          }
+        ]
+      }
+    }
+  },
+  "required": [
+    "version",
+    "title",
+    "range",
+    "sections",
+    "cards"
+  ]
+}

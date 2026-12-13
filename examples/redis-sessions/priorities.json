@@ -1,0 +1,7 @@
+{
+  "priorities": [
+    { "id": "backcompat", "label": "Backward compatibility", "weight": 3, "description": "Existing clients and signed-in users must keep working without changes." },
+    { "id": "latency", "label": "p99 latency", "weight": 2, "description": "Session checks run on every request and must stay fast." },
+    { "id": "simplicity", "label": "Operational simplicity", "weight": 1, "description": "Prefer fewer moving parts to run and debug." }
+  ]
+}

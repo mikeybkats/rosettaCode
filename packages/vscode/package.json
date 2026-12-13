@@ -1,0 +1,122 @@
+{
+  "name": "architectural-walkthrough",
+  "displayName": "Architectural Walkthrough",
+  "description": "Review a branch as an architectural tour: problem-first cards beside an interactive diagram, with every claim linked to the code.",
+  "version": "0.1.0",
+  "publisher": "architectural-walkthrough",
+  "private": true,
+  "engines": {
+    "vscode": "^1.90.0"
+  },
+  "categories": [
+    "Other",
+    "Visualization"
+  ],
+  "keywords": [
+    "code review",
+    "pull request",
+    "architecture",
+    "diagram",
+    "walkthrough"
+  ],
+  "main": "./dist/extension.js",
+  "extensionDependencies": [
+    "vscode.git"
+  ],
+  "activationEvents": [
+    "workspaceContains:.walkthroughs/*.walkthrough.json"
+  ],
+  "contributes": {
+    "commands": [
+      {
+        "command": "awt.open",
+        "title": "Open",
+        "category": "Architectural Walkthrough",
+        "icon": "$(open-preview)"
+      },
+      {
+        "command": "awt.validate",
+        "title": "Validate",
+        "category": "Architectural Walkthrough"
+      },
+      {
+        "command": "awt.export",
+        "title": "Export Markdown + Mermaid",
+        "category": "Architectural Walkthrough"
+      },
+      {
+        "command": "awt.generate",
+        "title": "Generate\u2026",
+        "category": "Architectural Walkthrough"
+      }
+    ],
+    "menus": {
+      "editor/title": [
+        {
+          "command": "awt.open",
+          "when": "resourceFilename =~ /\\.walkthrough\\.json$/",
+          "group": "navigation"
+        }
+      ],
+      "explorer/context": [
+        {
+          "command": "awt.open",
+          "when": "resourceFilename =~ /\\.walkthrough\\.json$/",
+          "group": "navigation"
+        }
+      ]
+    },
+    "jsonValidation": [
+      {
+        "fileMatch": "*.walkthrough.json",
+        "url": "./media/walkthrough.schema.json"
+      }
+    ],
+    "configuration": {
+      "title": "Architectural Walkthrough",
+      "properties": {
+        "awt.agentCommand": {
+          "type": "string",
+          "default": "",
+          "markdownDescription": "Command of a CLI agent to run for **Generate\u2026**, for example `claude` or `codex`. It runs in a terminal with the generation prompt as its argument; use `{promptFile}` to pass the prompt's path instead. Leave empty to copy the prompt to the clipboard and open the chat panel."
+        },
+        "awt.baseBranch": {
+          "type": "string",
+          "default": "main",
+          "description": "Branch that walkthroughs compare against."
+        },
+        "awt.validateOnSave": {
+          "type": "boolean",
+          "default": true,
+          "description": "Validate walkthrough files when they are opened or saved, and show issues in the Problems panel."
+        }
+      }
+    }
+  },
+  "scripts": {
+    "build": "node esbuild.mjs",
+    "typecheck": "tsc --noEmit",
+    "pretest": "node esbuild.mjs --tests",
+    "test": "node dist/test/run.js",
+    "package": "node esbuild.mjs && vsce package --no-dependencies --skip-license --out architectural-walkthrough.vsix",
+    "publish:vsce": "vsce publish --no-dependencies --skip-license --packagePath architectural-walkthrough.vsix",
+    "publish:ovsx": "ovsx publish architectural-walkthrough.vsix"
+  },
+  "devDependencies": {
+    "@awt/core": "workspace:*",
+    "@awt/schema": "workspace:*",
+    "@awt/viewer": "workspace:*",
+    "@types/mocha": "latest",
+    "@types/vscode": "1.90.0",
+    "@vscode/test-electron": "latest",
+    "@vscode/vsce": "latest",
+    "esbuild": "latest",
+    "jsonc-parser": "latest",
+    "mocha": "latest",
+    "ovsx": "latest"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/mikeybkats/rosettaCode"
+  }
+}

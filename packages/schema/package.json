@@ -1,0 +1,16 @@
+{
+  "name": "@awt/schema",
+  "version": "0.1.0",
+  "description": "Zod schema, JSON Schema and TypeScript types for architectural walkthrough files.",
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": { "types": "./dist/index.d.ts", "default": "./dist/index.js" },
+    "./walkthrough.schema.json": "./walkthrough.schema.json"
+  },
+  "files": ["dist", "walkthrough.schema.json"],
+  "dependencies": {
+    "zod": "^4.0.0"
+  }
+}

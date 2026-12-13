@@ -1,0 +1,14 @@
+node_modules/
+dist/
+*.tsbuildinfo
+.walkthroughs/.cache/
+examples/fixtures/
+packages/core/src/generated/
+packages/vscode/media/
+packages/vscode/.vscode-test/
+packages/vscode/*.vsix
+packages/viewer/test-results/
+packages/viewer/playwright-report/
+.DS_Store
+packages/viewer/e2e/.tmp/
+*.walkthrough.html

@@ -1,0 +1,389 @@
+{
+  "$schema": "../../packages/schema/walkthrough.schema.json",
+  "version": 1,
+  "title": "Move session storage to Redis",
+  "range": {
+    "base": "main",
+    "baseSha": "985f146dbdfdffe263fe8ff021c2e6368238b4af",
+    "head": "feature/redis-sessions",
+    "headSha": "9b3808b9d4d86818a6f44592809eb69c8f3f96a0",
+    "commits": [
+      "8f0e67ea7f73e6609f6c441a9420f4064eab8639",
+      "e11d4c0cb7a4e078e407e3f38831b29df9bf3916",
+      "f34b9d8c5f49102a47f7aa447af2d0e58d7109ad",
+      "9b3808b9d4d86818a6f44592809eb69c8f3f96a0"
+    ]
+  },
+  "generatedAt": "2026-12-12T15:00:00Z",
+  "generator": { "agent": "claude-code", "model": "claude-fable-5-2", "instructionsVersion": "0.1.0" },
+  "sections": [
+    {
+      "id": "persist",
+      "title": "Sessions are lost on restart",
+      "problem": "Sessions live in a Map inside the process, so every deploy or crash signs every user out."
+    },
+    {
+      "id": "scale",
+      "title": "Sessions don't work across pods",
+      "problem": "A session exists only in the pod that created it, so the service needs sticky cookies and cannot spread load freely."
+    }
+  ],
+  "priorities": [
+    { "id": "backcompat", "label": "Backward compatibility", "weight": 3, "description": "Existing clients and signed-in users must keep working without changes." },
+    { "id": "latency", "label": "p99 latency", "weight": 2, "description": "Session checks run on every request and must stay fast." },
+    { "id": "simplicity", "label": "Operational simplicity", "weight": 1, "description": "Prefer fewer moving parts to run and debug." }
+  ],
+  "diagrams": [
+    {
+      "id": "components",
+      "kind": "component",
+      "title": "Session handling after this change",
+      "groups": [
+        { "id": "http", "label": "HTTP layer" },
+        { "id": "session", "label": "src/session" },
+        { "id": "redis", "label": "src/redis" }
+      ],
+      "nodes": [
+        { "id": "browser", "label": "Browser", "type": "actor", "status": "unchanged" },
+        { "id": "server", "label": "server.ts", "type": "module", "status": "modified", "file": "src/server.ts", "lines": [9, 14], "commits": ["f34b9d8"], "group": "http" },
+        { "id": "login", "label": "login()", "type": "function", "status": "modified", "file": "src/routes/login.ts", "lines": [9, 25], "commits": ["f34b9d8"], "group": "http" },
+        { "id": "auth", "label": "requireSession()", "type": "function", "status": "modified", "file": "src/middleware/auth.ts", "lines": [5, 14], "commits": ["f34b9d8"], "group": "http" },
+        { "id": "config", "label": "loadConfig()", "type": "function", "status": "added", "file": "src/config.ts", "lines": [9, 19], "commits": ["8f0e67e"], "group": "http" },
+        { "id": "store-interface", "label": "SessionStore", "type": "interface", "status": "modified", "file": "src/session/store.ts", "lines": [9, 14], "commits": ["e11d4c0"], "group": "session" },
+        { "id": "redis-store", "label": "RedisSessionStore", "type": "class", "status": "added", "file": "src/session/store.ts", "lines": [18, 40], "commits": ["e11d4c0"], "group": "session" },
+        { "id": "memory-store", "label": "MemorySessionStore", "type": "class", "status": "added", "file": "src/session/memory-store.ts", "lines": [3, 23], "commits": ["e11d4c0"], "group": "session" },
+        { "id": "sticky", "label": "stickyCookie()", "type": "function", "status": "removed", "file": "src/session/sticky.ts", "commits": ["f34b9d8"], "group": "session" },
+        { "id": "redis-client", "label": "RedisClient", "type": "interface", "status": "added", "file": "src/redis/client.ts", "lines": [1, 6], "commits": ["8f0e67e"], "group": "redis" },
+        { "id": "redis-connect", "label": "connect()", "type": "function", "status": "added", "file": "src/redis/connect.ts", "lines": [3, 16], "commits": ["8f0e67e"], "group": "redis" },
+        { "id": "redis", "label": "Redis", "type": "datastore", "status": "added" }
+      ],
+      "edges": [
+        { "from": "browser", "to": "server", "kind": "calls", "status": "unchanged", "label": "HTTP" },
+        { "from": "server", "to": "config", "kind": "calls", "status": "added" },
+        { "from": "server", "to": "login", "kind": "calls", "status": "modified", "label": "await" },
+        { "from": "server", "to": "auth", "kind": "calls", "status": "modified", "label": "await" },
+        { "from": "server", "to": "redis-store", "kind": "creates", "status": "added", "label": "creates" },
+        { "from": "login", "to": "store-interface", "kind": "calls", "status": "modified", "label": "set" },
+        { "from": "auth", "to": "store-interface", "kind": "calls", "status": "modified", "label": "get" },
+        { "from": "login", "to": "sticky", "kind": "calls", "status": "removed" },
+        { "from": "redis-store", "to": "store-interface", "kind": "implements", "status": "added", "label": "implements" },
+        { "from": "memory-store", "to": "store-interface", "kind": "implements", "status": "added", "label": "implements" },
+        { "from": "redis-store", "to": "redis-client", "kind": "calls", "status": "added", "label": "GET / SET EX / DEL" },
+        { "from": "redis-client", "to": "redis-connect", "kind": "uses", "status": "added" },
+        { "from": "redis-connect", "to": "redis", "kind": "calls", "status": "added", "label": "TCP" }
+      ]
+    },
+    {
+      "id": "store-classes",
+      "kind": "class",
+      "title": "The SessionStore interface and its two implementations",
+      "nodes": [
+        { "id": "store-interface", "label": "SessionStore", "type": "interface", "status": "modified", "file": "src/session/store.ts", "lines": [9, 14], "commits": ["e11d4c0"] },
+        { "id": "redis-store", "label": "RedisSessionStore", "type": "class", "status": "added", "file": "src/session/store.ts", "lines": [18, 40], "commits": ["e11d4c0"] },
+        { "id": "memory-store", "label": "MemorySessionStore", "type": "class", "status": "added", "file": "src/session/memory-store.ts", "lines": [3, 23], "commits": ["e11d4c0"] },
+        { "id": "redis-client", "label": "RedisClient", "type": "interface", "status": "added", "file": "src/redis/client.ts", "lines": [1, 6], "commits": ["8f0e67e"] }
+      ],
+      "edges": [
+        { "from": "redis-store", "to": "store-interface", "kind": "implements", "status": "added" },
+        { "from": "memory-store", "to": "store-interface", "kind": "implements", "status": "added" },
+        { "from": "redis-store", "to": "redis-client", "kind": "uses", "status": "added", "label": "get, set, del" }
+      ]
+    },
+    {
+      "id": "cross-pod",
+      "kind": "sequence",
+      "title": "Sign in on one pod, make a request on another",
+      "nodes": [
+        { "id": "browser", "label": "Browser", "type": "actor", "status": "unchanged" },
+        { "id": "pod-a", "label": "Pod A", "type": "service", "status": "modified", "file": "src/server.ts", "lines": [23, 39], "commits": ["f34b9d8"] },
+        { "id": "pod-b", "label": "Pod B", "type": "service", "status": "modified", "file": "src/server.ts", "lines": [23, 39], "commits": ["f34b9d8"] },
+        { "id": "redis", "label": "Redis", "type": "datastore", "status": "added" }
+      ],
+      "messages": [
+        { "from": "browser", "to": "pod-a", "label": "POST /login", "kind": "call", "status": "unchanged" },
+        { "from": "pod-a", "to": "redis", "label": "SET session:<id> EX ttl", "kind": "call", "status": "added" },
+        { "from": "pod-a", "to": "browser", "label": "Set-Cookie: sid (no pod cookie)", "kind": "return", "status": "modified" },
+        { "from": "browser", "to": "pod-b", "label": "GET / with sid", "kind": "call", "status": "unchanged" },
+        { "from": "pod-b", "to": "redis", "label": "GET session:<id>", "kind": "call", "status": "added" },
+        { "from": "redis", "to": "pod-b", "label": "session", "kind": "return", "status": "added" },
+        { "from": "pod-b", "to": "browser", "label": "200 hello", "kind": "return", "status": "unchanged" }
+      ]
+    }
+  ],
+  "cards": [
+    {
+      "id": "intro",
+      "kind": "intro",
+      "title": "Sessions now survive restarts and work on any pod",
+      "problem": "Today every signed-in user is logged out whenever the service restarts, because sessions live only in the memory of the process that created them. For the same reason a user must always reach the pod that signed them in, so we run sticky cookies and cannot add pods freely. Deploys have become something we schedule for quiet hours, and one busy pod cannot shed load to the others. This branch moves sessions out of the process so that neither limit applies.",
+      "changes": [
+        { "section": "persist", "what": "Sessions move from process memory to Redis", "why": "So a restart or deploy no longer signs everyone out" },
+        { "section": "scale", "what": "Every pod reads the same session store", "why": "So the load balancer can send any request to any pod" }
+      ],
+      "reviewFocus": [
+        "The session store became async, which changes the signature of every caller",
+        "Deploying this signs everyone out once: old in-memory sessions are not migrated",
+        "The service now refuses to start without a Redis URL"
+      ],
+      "links": [],
+      "diagram": { "id": "components", "focus": [] }
+    },
+    {
+      "id": "strategy",
+      "kind": "strategy",
+      "title": "Put sessions behind an async interface and back it with Redis",
+      "description": "The approach is to turn the concrete session store into an interface whose methods return promises, then supply a Redis implementation. Callers keep talking to one small interface and never learn where sessions live. Redis was chosen because it expires keys by itself, which replaces our own expiry sweep, and because every pod can reach it. The old in-memory store survives as a second implementation for tests and local runs, so nothing in the test suite needs a real Redis.",
+      "tradeoffs": [
+        { "pro": "Sessions survive restarts and are visible to every pod", "con": "Every session check now costs a network round trip to Redis" },
+        { "pro": "One small interface hides the storage choice from callers", "con": "Making the interface async is a breaking change for every caller" },
+        { "pro": "Redis key expiry replaces hand-written cleanup", "con": "Redis becomes a hard dependency: if it is down, nobody can sign in" }
+      ],
+      "systemic": {
+        "summary": "The service gains a required external dependency and its session API becomes asynchronous. Existing sessions are dropped once at deploy time.",
+        "api": [
+          { "symbol": "SessionStore", "change": "class became an interface; get, set and delete return promises", "breaking": true }
+        ],
+        "backCompat": "breaking",
+        "areas": ["api", "data", "ops", "performance"]
+      },
+      "fit": {
+        "rating": "mixed",
+        "byPriority": [
+          { "priority": "backcompat", "rating": "poor", "reason": "The store API is now async and users are signed out once on deploy." },
+          { "priority": "latency", "rating": "unknown", "reason": "A Redis round trip is added to every request and nothing here measures it." },
+          { "priority": "simplicity", "rating": "mixed", "reason": "Sticky routing goes away, but Redis must now be run and monitored." }
+        ],
+        "missingInfo": ["p99 latency of a session check against the production Redis"]
+      },
+      "refs": [
+        { "file": "src/session/store.ts", "lines": [9, 14], "commit": "e11d4c0", "label": "SessionStore interface", "role": "modified" },
+        { "file": "src/session/store.ts", "lines": [18, 40], "commit": "e11d4c0", "label": "RedisSessionStore", "role": "added" }
+      ],
+      "diagram": { "id": "components", "focus": ["store-interface", "redis-store", "redis"] },
+      "dependsOn": []
+    },
+    {
+      "id": "redis-store",
+      "kind": "change",
+      "section": "persist",
+      "role": "key",
+      "title": "RedisSessionStore keeps each session as one Redis key",
+      "description": "This is the change that makes sessions outlive the process. Each session is stored as JSON under the key session:<id>, written with a time to live so Redis removes it when it expires. Reading parses the JSON and checks the expiry time once more, which guards against clocks that disagree between pods. The class implements the new SessionStore interface, so nothing else needs to know that Redis is involved. Without it, a restart would still empty every session.",
+      "tradeoffs": [
+        { "pro": "Sessions are durable across restarts and deploys", "con": "A read is now a network call instead of a Map lookup" },
+        { "pro": "Expiry is delegated to Redis through the key's time to live", "con": "The expiry time is stored twice, in the key's TTL and in the JSON, and the two can drift" }
+      ],
+      "systemic": {
+        "summary": "Session data leaves the process and becomes shared state in Redis, under the key prefix session:.",
+        "api": [{ "symbol": "RedisSessionStore", "change": "new class implementing SessionStore", "breaking": false }],
+        "backCompat": "compatible",
+        "areas": ["data", "performance"]
+      },
+      "fit": {
+        "rating": "mixed",
+        "byPriority": [
+          { "priority": "latency", "rating": "unknown", "reason": "Each get is one Redis GET; no benchmark is included." },
+          { "priority": "simplicity", "rating": "good", "reason": "One key per session and Redis-managed expiry; no cleanup job to run." }
+        ],
+        "missingInfo": ["Round-trip time to Redis from the service's network"]
+      },
+      "refs": [
+        { "file": "src/session/store.ts", "lines": [18, 40], "commit": "e11d4c0", "label": "RedisSessionStore", "role": "added" },
+        { "file": "src/session/store.ts", "lines": [9, 14], "commit": "e11d4c0", "label": "SessionStore interface", "role": "modified" }
+      ],
+      "diagram": { "id": "store-classes", "focus": ["redis-store", "store-interface"] },
+      "dependsOn": ["redis-client"]
+    },
+    {
+      "id": "redis-client",
+      "kind": "change",
+      "section": "persist",
+      "role": "supporting",
+      "title": "A three-command Redis client the store can depend on",
+      "description": "The store needs only three Redis commands: GET, SET with an expiry, and DEL. Instead of pulling in a full client library, this adds a RedisClient interface with exactly those three methods and a small wrapper that turns them into commands on a raw connection. The store depends on the interface, which is why the tests can swap in a fake backed by a Map. The connection helper is deliberately minimal: one request at a time and no pooling.",
+      "tradeoffs": [
+        { "pro": "No third-party dependency, and the interface is trivial to fake in tests", "con": "The hand-written connection has no pooling, pipelining, reconnect or TLS" },
+        { "pro": "The narrow interface documents exactly what the store relies on", "con": "Any new Redis feature means extending our own client" }
+      ],
+      "systemic": {
+        "summary": "Adds a home-grown Redis protocol implementation that the whole service now relies on for sign-in.",
+        "api": [{ "symbol": "RedisClient", "change": "new interface: get, set with TTL, del", "breaking": false }],
+        "backCompat": "compatible",
+        "areas": ["ops", "performance", "security"]
+      },
+      "fit": {
+        "rating": "mixed",
+        "byPriority": [
+          { "priority": "latency", "rating": "poor", "reason": "One request at a time on a single socket will queue under load." },
+          { "priority": "simplicity", "rating": "mixed", "reason": "Few lines of code, but connection failures are ours to handle." }
+        ],
+        "missingInfo": []
+      },
+      "refs": [
+        { "file": "src/redis/client.ts", "lines": [1, 6], "commit": "8f0e67e", "label": "RedisClient", "role": "added" },
+        { "file": "src/redis/client.ts", "lines": [12, 23], "commit": "8f0e67e", "label": "createRedisClient", "role": "added" },
+        { "file": "src/redis/connect.ts", "lines": [3, 16], "commit": "8f0e67e", "label": "connect", "role": "added" }
+      ],
+      "diagram": { "id": "components", "focus": ["redis-client", "redis-connect", "redis"] },
+      "dependsOn": []
+    },
+    {
+      "id": "async-callers",
+      "kind": "change",
+      "section": "persist",
+      "role": "effect",
+      "title": "Login and the auth check now await the store",
+      "description": "Because the store may be remote, its methods return promises, and that reaches every caller. The auth check and the login route both become async functions and await the store, and the HTTP handler awaits them in turn. Login also stops computing a fixed one-day expiry and takes the session lifetime as a parameter, so the value in the cookie and the Redis key's time to live come from the same setting. Any code outside this repo that calls these functions must add an await.",
+      "tradeoffs": [
+        { "pro": "Callers are honest about doing I/O, so failures surface as rejected promises", "con": "A forgotten await compiles in plain JavaScript callers and treats a promise as a valid session" }
+      ],
+      "systemic": {
+        "summary": "Two exported functions change signature. Callers that are not updated will misbehave without an error.",
+        "api": [
+          { "symbol": "requireSession", "change": "returns Promise<Session> instead of Session", "breaking": true },
+          { "symbol": "login", "change": "returns a promise; third parameter is now ttlSeconds, not podId", "breaking": true }
+        ],
+        "backCompat": "breaking",
+        "areas": ["api"]
+      },
+      "fit": {
+        "rating": "poor",
+        "byPriority": [
+          { "priority": "backcompat", "rating": "poor", "reason": "Both signatures change and login's third parameter changes meaning." }
+        ],
+        "missingInfo": []
+      },
+      "refs": [
+        { "file": "src/middleware/auth.ts", "lines": [5, 14], "commit": "f34b9d8", "label": "requireSession", "role": "modified" },
+        { "file": "src/routes/login.ts", "lines": [9, 25], "commit": "f34b9d8", "label": "login", "role": "modified" },
+        { "file": "src/server.ts", "lines": [23, 39], "commit": "f34b9d8", "label": "request handler", "role": "modified" }
+      ],
+      "diagram": { "id": "components", "focus": ["login", "auth", "store-interface"] },
+      "dependsOn": ["redis-store"]
+    },
+    {
+      "id": "shared-store",
+      "kind": "change",
+      "section": "scale",
+      "role": "key",
+      "title": "Every pod builds its store from the same Redis URL",
+      "description": "Moving sessions to Redis only helps across pods if all pods use the same Redis. The server now reads its configuration once at startup and builds a single RedisSessionStore from the configured URL. Since every pod receives the same URL, a session written by one pod can be read by any other, which is what lets the load balancer route freely. The old code created a private in-memory store per process at this same spot.",
+      "tradeoffs": [
+        { "pro": "Any pod can serve any user, so pods can be added or drained at will", "con": "All pods now share one failure point: a Redis outage affects every pod at once" }
+      ],
+      "systemic": {
+        "summary": "Session state becomes global to the deployment instead of local to a pod, which removes the need for sticky routing.",
+        "api": [],
+        "backCompat": "compatible",
+        "areas": ["ops", "config"]
+      },
+      "fit": {
+        "rating": "good",
+        "byPriority": [
+          { "priority": "simplicity", "rating": "good", "reason": "The load balancer no longer needs session affinity." },
+          { "priority": "backcompat", "rating": "good", "reason": "Clients see no difference in how they are routed." }
+        ],
+        "missingInfo": []
+      },
+      "refs": [
+        { "file": "src/server.ts", "lines": [9, 14], "commit": "f34b9d8", "label": "store wiring", "role": "modified" }
+      ],
+      "diagram": { "id": "cross-pod", "focus": ["pod-a", "pod-b", "redis"] },
+      "dependsOn": ["redis-store", "config-rollout"]
+    },
+    {
+      "id": "drop-sticky",
+      "kind": "change",
+      "section": "scale",
+      "role": "effect",
+      "title": "The sticky cookie is gone",
+      "description": "The pod cookie existed only to steer a user back to the pod that held their session. With a shared store there is nothing left to steer towards, so the helper that built the cookie is deleted and login no longer sets it. Browsers that still hold an old pod cookie will keep sending it, and the service simply ignores it. The load balancer's affinity rule can be removed after this ships, but it is harmless if left in place for a while.",
+      "tradeoffs": [
+        { "pro": "Less code and one fewer cookie on every response", "con": "Rolling back to the previous version needs the affinity rule to still be in place" }
+      ],
+      "systemic": {
+        "summary": "Login responses set one cookie instead of two. Load balancer affinity becomes optional.",
+        "api": [{ "symbol": "stickyCookie", "change": "removed", "breaking": true }],
+        "backCompat": "compatible",
+        "areas": ["api", "ops"]
+      },
+      "fit": {
+        "rating": "good",
+        "byPriority": [
+          { "priority": "backcompat", "rating": "good", "reason": "Old pod cookies are ignored; no client change is needed." },
+          { "priority": "simplicity", "rating": "good", "reason": "Removes a helper and a routing rule." }
+        ],
+        "missingInfo": []
+      },
+      "refs": [
+        { "file": "src/session/sticky.ts", "lines": [1, 10], "commit": "f34b9d8", "label": "stickyCookie (deleted)", "role": "removed" },
+        { "file": "src/routes/login.ts", "lines": [21, 24], "commit": "f34b9d8", "label": "login cookies", "role": "modified" }
+      ],
+      "diagram": { "id": "components", "focus": ["sticky", "login"] },
+      "dependsOn": ["shared-store"]
+    },
+    {
+      "id": "config-rollout",
+      "kind": "change",
+      "section": "cross-cutting",
+      "role": "cross-cutting",
+      "title": "Redis URL is required, and deploying signs everyone out once",
+      "description": "Configuration is now loaded through one function that fails fast when the Redis URL is missing, so a misconfigured pod refuses to start instead of failing on the first sign-in. Session lifetime becomes a setting with a one-day default. There is no migration of existing sessions: they live in the memory of the old pods and disappear when those pods stop. The README states this, so the rollout should be announced or timed like any deploy that signs users out.",
+      "tradeoffs": [
+        { "pro": "Fail-fast configuration catches a missing URL at deploy time", "con": "The service can no longer start at all without Redis, even for local experiments" },
+        { "pro": "No migration code to write, test and delete", "con": "Every user must sign in again after the deploy" }
+      ],
+      "systemic": {
+        "summary": "A new required environment variable, a new optional one, and a one-time loss of all active sessions at rollout.",
+        "api": [],
+        "backCompat": "migration-required",
+        "areas": ["config", "ops", "data"]
+      },
+      "fit": {
+        "rating": "mixed",
+        "byPriority": [
+          { "priority": "backcompat", "rating": "poor", "reason": "Active sessions are not carried over." },
+          { "priority": "simplicity", "rating": "good", "reason": "Two environment variables and no migration step." }
+        ],
+        "missingInfo": []
+      },
+      "refs": [
+        { "file": "src/config.ts", "lines": [9, 19], "commit": "8f0e67e", "label": "loadConfig", "role": "added" },
+        { "file": "README.md", "lines": [5, 14], "commit": "9b3808b", "label": "Running", "role": "modified" }
+      ],
+      "diagram": { "id": "components", "focus": ["config", "server"] },
+      "dependsOn": []
+    },
+    {
+      "id": "tests",
+      "kind": "change",
+      "section": "verification",
+      "role": "verification",
+      "title": "Tests cover a second pod, a restart and expiry",
+      "description": "Three tests exercise the behaviour this branch promises. Two stores sharing one fake Redis stand in for two pods, proving that a session written through one is readable through the other. A store rebuilt on the same fake Redis stands in for a restart. A session with a past expiry time is rejected by the auth check. The fake implements the three-method client interface with a Map. The in-memory store is kept for local use but no test exercises it yet.",
+      "tradeoffs": [
+        { "pro": "Fast, hermetic tests that need no Redis server", "con": "The hand-written protocol code in the connection helper is not tested at all" }
+      ],
+      "systemic": {
+        "summary": "Behaviour is verified against a fake; the real connection path and Redis expiry are unverified.",
+        "api": [],
+        "backCompat": "compatible",
+        "areas": ["tests"]
+      },
+      "fit": {
+        "rating": "unknown",
+        "byPriority": [
+          { "priority": "latency", "rating": "unknown", "reason": "No test measures request time with Redis in the path." }
+        ],
+        "missingInfo": ["Whether an integration test against a real Redis runs in CI"]
+      },
+      "refs": [
+        { "file": "test/session.test.ts", "lines": [19, 27], "commit": "9b3808b", "label": "cross-pod test", "role": "added" },
+        { "file": "test/session.test.ts", "lines": [9, 17], "commit": "9b3808b", "label": "fakeRedis", "role": "added" },
+        { "file": "src/session/memory-store.ts", "lines": [3, 23], "commit": "e11d4c0", "label": "MemorySessionStore", "role": "added" }
+      ],
+      "diagram": { "id": "store-classes", "focus": ["memory-store", "redis-client"] },
+      "dependsOn": ["redis-store", "async-callers"]
+    }
+  ]
+}

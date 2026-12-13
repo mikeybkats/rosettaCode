@@ -1,0 +1,30 @@
+{
+  "name": "@awt/viewer",
+  "version": "0.1.0",
+  "description": "Walkthrough viewer: FAST Element web components with a Cytoscape.js + elkjs diagram. Runs in a VS Code webview or standalone in a browser.",
+  "type": "module",
+  "exports": {
+    "./standalone.html": "./dist/standalone/index.html",
+    "./webview/*": "./dist/webview/*"
+  },
+  "files": ["dist"],
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build && vite build --mode webview",
+    "typecheck": "tsc --noEmit",
+    "test:e2e": "playwright test",
+    "test:e2e:update": "playwright test --update-snapshots"
+  },
+  "dependencies": {
+    "@awt/schema": "workspace:*",
+    "@microsoft/fast-element": "^2.0.0",
+    "cytoscape": "^3.31.0",
+    "elkjs": "^0.11.0"
+  },
+  "devDependencies": {
+    "@awt/core": "workspace:*",
+    "@playwright/test": "latest",
+    "vite": "latest",
+    "vite-plugin-singlefile": "latest"
+  }
+}

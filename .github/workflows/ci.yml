@@ -1,0 +1,39 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: corepack enable
+      - run: pnpm install --frozen-lockfile
+
+      # Builds every package; the library build is also the type check for schema, core, mcp and cli.
+      - run: pnpm build
+      - run: pnpm typecheck
+      - run: pnpm lint
+
+      # Unit tests: validator rules, collector snapshot, export (mermaid.parse), CLI, MCP, viewer logic.
+      - run: pnpm test
+
+      # Viewer in a real browser. Screenshot baselines exist for macOS only, so here the
+      # behaviour assertions run and the screenshot comparisons are skipped.
+      - run: pnpm --filter @awt/viewer exec playwright install --with-deps chromium
+      - run: pnpm test:viewer
+
+      # Extension inside a real VS Code (needs a display).
+      - run: xvfb-run -a pnpm test:vscode
+
+      - run: pnpm --filter architectural-walkthrough package
+      - uses: actions/upload-artifact@v4
+        with:
+          name: architectural-walkthrough-vsix
+          path: packages/vscode/architectural-walkthrough.vsix
