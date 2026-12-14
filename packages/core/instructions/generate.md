@@ -1,4 +1,4 @@
-<!-- instructions-version: 0.1.0 -->
+<!-- instructions-version: 0.1.1 -->
 # Write an architectural walkthrough
 
 You are writing an **architectural walkthrough**: a guided tour of the changes on a git branch, for the person who will review the pull request. The tour is one JSON file checked into the repo at `.walkthroughs/<slug>.walkthrough.json`. A viewer shows it as cards beside a diagram, so every claim you make is one click away from the code that backs it.
@@ -42,7 +42,7 @@ Run `awt schema` (or the `get_schema` MCP tool) for the full JSON Schema. The sh
   "title": "Move session storage to Redis",
   "range": { "base": "main", "baseSha": "…", "head": "feature/redis-sessions", "headSha": "…", "commits": ["…"] },
   "generatedAt": "2026-12-12T15:00:00Z",
-  "generator": { "agent": "your agent name", "model": "your model", "instructionsVersion": "0.1.0" },
+  "generator": { "agent": "your agent name", "model": "your model", "instructionsVersion": "0.1.1" },
   "sections":   [{ "id": "persist", "title": "Sessions are lost on restart", "problem": "One or two sentences." }],
   "priorities": [{ "id": "backcompat", "label": "Backward compatibility", "weight": 3, "description": "…" }],
   "diagrams":   [ /* below */ ],
@@ -51,6 +51,23 @@ Run `awt schema` (or the `get_schema` MCP tool) for the full JSON Schema. The sh
 ```
 
 Copy `range` from `context.json` as it is. Copy `priorities` from there too, or leave the array empty to use the repo-wide ones.
+
+### Titles
+
+The reviewer meets every title in the card list before they open a card. A title has to stand on its own for someone who did not write the branch and does not know its names.
+
+Read the title back as that person. You should be able to say what changed and why it matters. If you would have to ask what a noun is, or what the verb is in contrast to, rewrite it.
+
+- **Translate names from the branch.** Commit subjects, ticket titles, type names and task names are clues, not titles. "Pass record", "web-sharing plan" and "dictionary task" are names the author already knows. Say the ordinary thing: what the record holds, what is being shared, what the dictionary is for. When the accurate name is an internal one, put the few words that explain it in the title.
+- **The verb has to name the difference.** "Keep", "handle", "support", "update", "manage" and "ensure" leave the change implicit. "Keep pass records" can mean "go on storing them" or "stop throwing them away". Say what is now true, or what used to happen. If the diff shows the records used to be discarded, "Save the pass log we used to drop after each run" is a title. If they were already kept, the title says what about them is new.
+- **One change per title.** Joining two work items with "and" ("the web-sharing plan and the dictionary task") is two cards, or it is one outcome that covers both. "Sessions now survive restarts and work across pods" is one outcome. A list of plans and tasks is not.
+- **Words the reviewer already has.** A name from the code belongs in a title only beside the effect, as in "Sessions now survive restarts". Extra words are fine when they make the title understandable. Do not shorten a title by swapping in an internal name.
+
+"Keep pass records for the web-sharing plan and the dictionary task" fails this. The nouns are internal, "keep" does not say what changed, and two tasks share the line. Before writing the replacement, answer the questions the title raises: what a pass record actually contains, whether those records were being dropped, and what the web share and the dictionary work are. Those answers go in the title.
+
+The same failure, on the session example: "Keep session entries for the restart plan and the pod task". The title that passes: "Sessions now survive restarts and work on any pod."
+
+The same test applies to section titles and to each intro `what`. The walkthrough `title` and the intro `title` say what is now true. A change card's `title` says the specific change, still in those words, and still distinct from the other cards.
 
 ### Card order
 
@@ -83,7 +100,7 @@ The `cards` array is the reading order. It goes top-down from the problem:
 
 The intro tells the story before any code. It should take under a minute to read and make the reviewer want to read on.
 
-- `title`: the headline, in plain words. Say what is now true, not what you did.
+- `title`: what is now true, written to the Titles rules above. The reviewer should see the outcome before any implementation.
 - `problem`: 50–100 words.
 - `changes`: 2–5 items, one per section, in section order. `what` and `why` are at most 15 words each.
 - `reviewFocus`: 1–3 things that most deserve the reviewer's attention.
@@ -119,6 +136,7 @@ The intro tells the story before any code. It should take under a minute to read
 
 Rules for these cards:
 
+- **Title.** Follow Titles. This card's title is the specific change, in words the reviewer already has, distinct from the other cards.
 - **Say why.** Each description says what changed and why the sub-problem needs it. Keep it to 50–100 words and stay high level; the code is one click away.
 - **Trade-offs are pro/con pairs.** Give the real cost, not a token one. If a decision had an obvious alternative, the con is where it belongs.
 - **Systemic effect.** Say how the change reaches beyond the files it touches: API changes, back-compat, data and migrations, performance, security, operations.
@@ -157,6 +175,7 @@ When the branch has moved on, run `awt collect --since <the file's headSha>`. It
 ## Before you finish
 
 - `awt validate` passes with no errors.
+- Every title passes the Titles test: a reviewer who has not seen the branch can say what changed, without asking what a noun means.
 - The intro contains no code and reads in under a minute.
 - Every section has a `key` card, and every card says why it is needed.
 - No fit rating is a guess.
