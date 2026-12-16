@@ -1,5 +1,5 @@
 {
-  "$id": "https://raw.githubusercontent.com/architectural-walkthrough/architectural-walkthrough/main/packages/schema/walkthrough.schema.json",
+  "$id": "https://raw.githubusercontent.com/mikeybkats/rosettaCode/main/packages/schema/walkthrough.schema.json",
   "title": "Architectural walkthrough",
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "type": "object",
@@ -403,15 +403,6 @@
                   ]
                 }
               },
-              "reviewFocus": {
-                "minItems": 1,
-                "maxItems": 3,
-                "type": "array",
-                "items": {
-                  "type": "string",
-                  "minLength": 1
-                }
-              },
               "links": {
                 "default": [],
                 "type": "array",
@@ -460,8 +451,7 @@
               "kind",
               "title",
               "problem",
-              "changes",
-              "reviewFocus"
+              "changes"
             ]
           },
           {
@@ -478,7 +468,7 @@
               "description": {
                 "type": "string",
                 "minLength": 1,
-                "description": "50-100 words, high level: what changed and why it is needed for the problem."
+                "description": "50-100 words: what changed and why. After each claim, [n] cites the nth ref (1 is the first)."
               },
               "tradeoffs": {
                 "minItems": 1,
@@ -610,7 +600,7 @@
                   },
                   "missingInfo": {
                     "default": [],
-                    "description": "Required and non-empty when rating is \"unknown\".",
+                    "description": "The fact outside the repo that a rating of \"unknown\" is waiting on. Empty otherwise.",
                     "type": "array",
                     "items": {
                       "type": "string",
@@ -743,7 +733,7 @@
               "description": {
                 "type": "string",
                 "minLength": 1,
-                "description": "50-100 words, high level: what changed and why it is needed for the problem."
+                "description": "50-100 words: what changed and why. After each claim, [n] cites the nth ref (1 is the first)."
               },
               "tradeoffs": {
                 "minItems": 1,
@@ -875,7 +865,7 @@
                   },
                   "missingInfo": {
                     "default": [],
-                    "description": "Required and non-empty when rating is \"unknown\".",
+                    "description": "The fact outside the repo that a rating of \"unknown\" is waiting on. Empty otherwise.",
                     "type": "array",
                     "items": {
                       "type": "string",

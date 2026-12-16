@@ -1,6 +1,7 @@
 import { readFile, writeFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
-import { isAbsolute, join, relative, resolve } from 'node:path';
+import { dirname, isAbsolute, join, relative, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { normalizeRepoUrl, walkthroughJsonSchema, type Walkthrough } from '@awt/schema';
 import {
@@ -25,9 +26,9 @@ import {
   writeContext,
 } from '@awt/core';
 
-const HELP = `awt: architectural walkthroughs of a branch, for any coding agent
+const HELP = `rosetta: architectural walkthroughs of a branch, for any coding agent
 
-Usage: awt <command> [options]
+Usage: rosetta <command> [options]
 
 Commands:
   collect   Gather git context for the branch into .walkthroughs/.cache/context.json
@@ -65,6 +66,8 @@ interface Io {
   out: (text: string) => void;
   err: (text: string) => void;
   cwd: string;
+  /** How `rosetta init --agents mcp` should launch the server. Defaults to `rosetta mcp`. */
+  mcp?: { command: string; args: string[] };
 }
 
 async function pickWalkthrough(root: string, cwd: string, file: string | undefined): Promise<string> {
@@ -85,6 +88,14 @@ async function repoUrlFor(root: string, override: string | undefined): Promise<s
   if (override) return override.replace(/\/$/, '');
   const remote = await originUrl(root);
   return remote ? normalizeRepoUrl(remote) : null;
+}
+
+async function viewerHtmlTemplate(): Promise<string> {
+  try {
+    return await readFile(createRequire(import.meta.url).resolve('@awt/viewer/standalone.html'), 'utf8');
+  } catch {
+    return await readFile(join(dirname(fileURLToPath(import.meta.url)), 'standalone.html'), 'utf8');
+  }
 }
 
 /** Runs the CLI and returns the exit code: 0 ok, 1 validation failed, 2 usage or runtime error. */
@@ -192,7 +203,7 @@ export async function run(argv: string[], io: Partial<Io> = {}): Promise<number>
       let content: string;
       let target: string;
       if (values.html) {
-        const template = await readFile(createRequire(import.meta.url).resolve('@awt/viewer/standalone.html'), 'utf8');
+        const template = await viewerHtmlTemplate();
         content = walkthroughToHtml(template, { walkthrough, repoUrl, repoRoot: root, defaultPriorities });
         target = `${stem}.walkthrough.html`;
       } else if (values.mermaid) {
@@ -221,13 +232,13 @@ export async function run(argv: string[], io: Partial<Io> = {}): Promise<number>
     case 'init': {
       const root = await repoRoot(cwd);
       const adapters = values.agents ? parseAdapters(values.agents) : [];
-      const written = await initRepo(root, adapters);
+      const written = await initRepo(root, adapters, io.mcp ? { mcp: io.mcp } : {});
       for (const path of written) out(`wrote ${path}`);
       if (adapters.length === 0) {
         out('\nNo agent adapters written. Pick some with --agents <list> (or --agents all):');
         for (const name of ADAPTERS) out(`  ${name.padEnd(10)} ${ADAPTER_INFO[name]}`);
       }
-      out(`\nNext: edit ${join('.walkthroughs', 'priorities.json')}, then run "awt prompt" and give the output to your agent.`);
+      out(`\nNext: edit ${join('.walkthroughs', 'priorities.json')}, then ask an agent for an architectural walkthrough of this branch.`);
       return 0;
     }
 

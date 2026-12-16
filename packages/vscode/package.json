@@ -1,9 +1,9 @@
 {
-  "name": "architectural-walkthrough",
-  "displayName": "Architectural Walkthrough",
-  "description": "Review a branch as an architectural tour: problem-first cards beside an interactive diagram, with every claim linked to the code.",
+  "name": "rosetta-code",
+  "displayName": "Rosetta Code",
+  "description": "Review a branch as an architectural walkthrough: problem-first cards beside an interactive diagram, with every claim linked to the code.",
   "version": "0.1.0",
-  "publisher": "architectural-walkthrough",
+  "publisher": "rosetta-code",
   "private": true,
   "engines": {
     "vscode": "^1.90.0"
@@ -24,43 +24,44 @@
     "vscode.git"
   ],
   "activationEvents": [
+    "onStartupFinished",
     "workspaceContains:.walkthroughs/*.walkthrough.json"
   ],
   "contributes": {
     "commands": [
       {
-        "command": "awt.open",
+        "command": "rosetta.open",
         "title": "Open",
-        "category": "Architectural Walkthrough",
+        "category": "Rosetta Code",
         "icon": "$(open-preview)"
       },
       {
-        "command": "awt.validate",
+        "command": "rosetta.validate",
         "title": "Validate",
-        "category": "Architectural Walkthrough"
+        "category": "Rosetta Code"
       },
       {
-        "command": "awt.export",
+        "command": "rosetta.export",
         "title": "Export Markdown + Mermaid",
-        "category": "Architectural Walkthrough"
+        "category": "Rosetta Code"
       },
       {
-        "command": "awt.generate",
+        "command": "rosetta.generate",
         "title": "Generate\u2026",
-        "category": "Architectural Walkthrough"
+        "category": "Rosetta Code"
       }
     ],
     "menus": {
       "editor/title": [
         {
-          "command": "awt.open",
+          "command": "rosetta.open",
           "when": "resourceFilename =~ /\\.walkthrough\\.json$/",
           "group": "navigation"
         }
       ],
       "explorer/context": [
         {
-          "command": "awt.open",
+          "command": "rosetta.open",
           "when": "resourceFilename =~ /\\.walkthrough\\.json$/",
           "group": "navigation"
         }
@@ -73,22 +74,27 @@
       }
     ],
     "configuration": {
-      "title": "Architectural Walkthrough",
+      "title": "Rosetta Code",
       "properties": {
-        "awt.agentCommand": {
+        "rosetta.agentCommand": {
           "type": "string",
           "default": "",
           "markdownDescription": "Command of a CLI agent to run for **Generate\u2026**, for example `claude` or `codex`. It runs in a terminal with the generation prompt as its argument; use `{promptFile}` to pass the prompt's path instead. Leave empty to copy the prompt to the clipboard and open the chat panel."
         },
-        "awt.baseBranch": {
+        "rosetta.baseBranch": {
           "type": "string",
           "default": "main",
           "description": "Branch that walkthroughs compare against."
         },
-        "awt.validateOnSave": {
+        "rosetta.validateOnSave": {
           "type": "boolean",
           "default": true,
           "description": "Validate walkthrough files when they are opened or saved, and show issues in the Problems panel."
+        },
+        "rosetta.autoOpen": {
+          "type": "boolean",
+          "default": true,
+          "description": "Open the viewer when a walkthrough file is created or rewritten (for example by an agent), unless you are editing that file."
         }
       }
     }
@@ -98,11 +104,12 @@
     "typecheck": "tsc --noEmit",
     "pretest": "node esbuild.mjs --tests",
     "test": "node dist/test/run.js",
-    "package": "node esbuild.mjs && vsce package --no-dependencies --skip-license --out architectural-walkthrough.vsix",
-    "publish:vsce": "vsce publish --no-dependencies --skip-license --packagePath architectural-walkthrough.vsix",
-    "publish:ovsx": "ovsx publish architectural-walkthrough.vsix"
+    "package": "node esbuild.mjs && vsce package --no-dependencies --skip-license --out rosetta-code.vsix",
+    "publish:vsce": "vsce publish --no-dependencies --skip-license --packagePath rosetta-code.vsix",
+    "publish:ovsx": "ovsx publish rosetta-code.vsix"
   },
   "devDependencies": {
+    "@awt/cli": "workspace:*",
     "@awt/core": "workspace:*",
     "@awt/schema": "workspace:*",
     "@awt/viewer": "workspace:*",

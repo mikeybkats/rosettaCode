@@ -36,7 +36,7 @@ describe('the example walkthrough', () => {
     const result = await validate(example());
     expect(result.issues).toEqual([]);
     expect(result.ok).toBe(true);
-    expect(result.walkthrough?.cards).toHaveLength(9);
+    expect(result.walkthrough?.cards).toHaveLength(13);
   });
 
   it('passes the structure rules without a repo', async () => {
@@ -59,10 +59,6 @@ describe('schema', () => {
       intro.changes = Array.from({ length: 6 }, () => intro.changes[0]);
     }, false);
   });
-  it('rejects an intro with no review focus, or more than 3', async () => {
-    await expectError('schema', (w) => (card(w, 'intro').reviewFocus = []), false);
-    await expectError('schema', (w) => (card(w, 'intro').reviewFocus = ['a', 'b', 'c', 'd']), false);
-  });
   it('rejects a line range that runs backwards', () =>
     expectError('schema', (w) => (card(w, 'tests').refs[0].lines = [20, 10]), false));
 });
@@ -83,7 +79,7 @@ describe('refs point at real code', () => {
     expectError('ref-file-missing', (w) => (card(w, 'redis-store').refs[0].file = 'src/session/nope.ts')));
   it('fails when the file exists at head but not yet at the named commit', () =>
     // memory-store.ts is added in e11d4c0; 8f0e67e comes before it.
-    expectError('ref-file-missing', (w) => (card(w, 'tests').refs[2].commit = '8f0e67e')));
+    expectError('ref-file-missing', (w) => (card(w, 'memory-store').refs[0].commit = '8f0e67e')));
   it('fails when the line range runs past the end of the file at that commit', async () => {
     const result = await expectError('ref-lines', (w) => (card(w, 'redis-store').refs[0].lines = [18, 400]));
     expect(result.errors[0]!.message).toContain('40 lines');
@@ -156,7 +152,15 @@ describe('dependsOn', () => {
 
 describe('fit', () => {
   it('fails when rating is unknown and missingInfo is empty', () =>
-    expectError('fit-missing-info', (w) => (card(w, 'tests').fit.missingInfo = []), false));
+    expectError('fit-missing-info', (w) => {
+      const tests = card(w, 'tests');
+      tests.fit.rating = 'unknown';
+      tests.fit.missingInfo = [];
+    }, false));
+  it('fails when a description cites no code', () =>
+    expectError('cite-missing', (w) => (card(w, 'redis-store').description = card(w, 'redis-store').description.replace(/\[\d+\]/g, '')), false));
+  it('fails when a citation points past the refs', () =>
+    expectError('cite-ref', (w) => (card(w, 'redis-store').description += '[9]'), false));
   it('fails when byPriority names an unknown priority', () =>
     expectError('fit-unknown-priority', (w) => (card(w, 'tests').fit.byPriority[0].priority = 'cost'), false));
   it('accepts priorities that come from the repo-wide file', async () => {
@@ -192,18 +196,21 @@ describe('diagrams', () => {
 
 describe('warnings', () => {
   it('warns when a description is under 50 words', async () => {
-    const result = await expectWarning('word-count', (w) => (card(w, 'tests').description = 'Too short.'));
+    const result = await expectWarning('word-count', (w) => (card(w, 'tests').description = 'Too short to explain the tests[1].'));
     expect(result.ok).toBe(true);
   });
   it('warns when a description is over 100 words', () =>
-    expectWarning('word-count', (w) => (card(w, 'tests').description = 'word '.repeat(101))));
+    expectWarning('word-count', (w) => (card(w, 'tests').description = `word `.repeat(101) + '[1]')));
   it('warns when the intro problem is outside 50-100 words', () =>
     expectWarning('word-count', (w) => (card(w, 'intro').problem = 'Sessions get lost.')));
   it('warns when an intro what or why is over 15 words', () =>
     expectWarning('intro-brevity', (w) => (card(w, 'intro').changes[0].why = 'so '.repeat(16))));
-  it('reports changed files that no card references', async () => {
-    const result = await expectWarning('coverage', (w) => card(w, 'redis-client').refs.pop());
-    expect(result.warnings.map((i) => i.message).join()).toContain('src/redis/connect.ts');
+  it('fails when a changed file has no card of its own', async () => {
+    const result = await expectError('file-card', (w) => {
+      const connect = card(w, 'redis-connect');
+      connect.refs.push({ ...connect.refs[0], file: 'src/redis/client.ts', label: 'also the client' });
+    });
+    expect(result.errors.map((i) => i.message).join()).toContain('src/redis/connect.ts');
   });
 });
 

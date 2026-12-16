@@ -2,7 +2,7 @@ import { z } from 'zod';
 
 export const SCHEMA_VERSION = 1;
 export const SCHEMA_URL =
-  'https://raw.githubusercontent.com/architectural-walkthrough/architectural-walkthrough/main/packages/schema/walkthrough.schema.json';
+  'https://raw.githubusercontent.com/mikeybkats/rosettaCode/main/packages/schema/walkthrough.schema.json';
 
 /** Reserved section ids for cards that come after the problem sections. */
 export const CROSS_CUTTING = 'cross-cutting';
@@ -92,7 +92,7 @@ export const Fit = z.object({
   missingInfo: z
     .array(text)
     .default([])
-    .describe('Required and non-empty when rating is "unknown".'),
+    .describe('The fact outside the repo that a rating of "unknown" is waiting on. Empty otherwise.'),
 });
 
 export const DiagramPointer = z.object({
@@ -109,10 +109,6 @@ export const IntroCard = z.object({
     .array(z.object({ section: id, what: text, why: text }))
     .min(2, 'the intro lists 2-5 changes')
     .max(5, 'the intro lists 2-5 changes'),
-  reviewFocus: z
-    .array(text)
-    .min(1, 'the intro lists 1-3 review focus items')
-    .max(3, 'the intro lists 1-3 review focus items'),
   links: z.array(z.object({ label: text, url: z.url() })).default([]),
   diagram: DiagramPointer.optional(),
 });
@@ -120,7 +116,7 @@ export const IntroCard = z.object({
 const cardBody = {
   id,
   title: text,
-  description: text.describe('50-100 words, high level: what changed and why it is needed for the problem.'),
+  description: text.describe('50-100 words: what changed and why. After each claim, [n] cites the nth ref (1 is the first).'),
   tradeoffs: z.array(Tradeoff).min(1, 'every card lists at least one trade-off'),
   systemic: Systemic,
   fit: Fit,

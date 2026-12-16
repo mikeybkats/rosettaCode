@@ -1,16 +1,18 @@
-<!-- instructions-version: 0.1.1 -->
+<!-- instructions-version: 0.1.5 -->
 # Write an architectural walkthrough
 
 You are writing an **architectural walkthrough**: a guided tour of the changes on a git branch, for the person who will review the pull request. The tour is one JSON file checked into the repo at `.walkthroughs/<slug>.walkthrough.json`. A viewer shows it as cards beside a diagram, so every claim you make is one click away from the code that backs it.
 
 The reviewer is busy and did not write this code. Organise the tour around **the problem being solved**, not around files or the order the commits happened to land in.
 
+If the user asks you to write, generate, or show an architectural walkthrough of this branch, start at **Collect** now. Do not ask them to paste `rosetta prompt` output.
+
 <!-- range:start -->
 ## This run
 
 - Repo: `{{repoRoot}}`
 - Branch: `{{head}}` at `{{headSha}}`, compared with `{{base}}` (merge-base `{{baseSha}}`), {{commitCount}} commit(s)
-- Git context: `{{contextPath}}` (written by `awt collect`)
+- Git context: `{{contextPath}}` (written by `rosetta collect`)
 - Write the walkthrough to: `{{outputPath}}`
 - Set `generator.instructionsVersion` to `{{instructionsVersion}}`
 
@@ -21,19 +23,19 @@ Priorities to rate each card against:
 
 ## Steps
 
-1. **Collect.** Run `awt collect` (add `--base <branch>` if the base isn't `main`). It writes `.walkthroughs/.cache/context.json` with the commit list, messages, changed files, changed symbols and diffs. Read it. Read `notes` first: it says whether any diff was cut for size, and how to read the missing parts with git. If the user gave you a ticket or PR description, read that too.
+1. **Collect.** Run `rosetta collect` (add `--base <branch>` if the base isn't `main`). It writes `.walkthroughs/.cache/context.json` with the commit list, messages, changed files, changed symbols and diffs. Read it. Read `notes` first: it says whether any diff was cut for size, and how to read the missing parts with git. If the user gave you a ticket or PR description, read that too.
 2. **Read the priorities.** They are in `context.json` under `priorities` (from `.walkthroughs/priorities.json`). If there are none, ask the user for them once. If they have none to give, carry on and rate every card `unknown` with `missingInfo: ["No priorities defined"]`.
 3. **Understand before you write.** Open the changed files at the head commit. Work out what problem the branch solves, then split that problem into 2–5 **sub-problems**. Each sub-problem becomes a section.
 4. **Write the cards** in the order given under "Card order" below: the intro, the strategy, then the change cards.
 5. **Draw the diagrams.** One `component` diagram for the whole change. Add a `class` or `sequence` diagram only where a card needs one to be understood.
-6. **Validate.** Run `awt validate <file>`. Fix every error and run it again until it passes. Read the warnings and fix the ones that are fair (word counts, changed files no card mentions).
-7. **Optional:** run `awt export --markdown <file>` to produce a version for the PR description.
+6. **Validate.** Run `rosetta validate <file>`. Fix every error and run it again until it passes. Read the warnings and fix the ones that are fair (word counts).
+7. **Optional:** run `rosetta export --markdown <file>` to produce a version for the PR description.
 
 If you can't run shell commands, use the MCP tools instead: `collect_context`, `get_schema`, `validate_walkthrough`, `export_markdown`.
 
 ## The file
 
-Run `awt schema` (or the `get_schema` MCP tool) for the full JSON Schema. The shape is:
+Run `rosetta schema` (or the `get_schema` MCP tool) for the full JSON Schema. The shape is:
 
 ```jsonc
 {
@@ -42,7 +44,7 @@ Run `awt schema` (or the `get_schema` MCP tool) for the full JSON Schema. The sh
   "title": "Move session storage to Redis",
   "range": { "base": "main", "baseSha": "…", "head": "feature/redis-sessions", "headSha": "…", "commits": ["…"] },
   "generatedAt": "2026-12-12T15:00:00Z",
-  "generator": { "agent": "your agent name", "model": "your model", "instructionsVersion": "0.1.1" },
+  "generator": { "agent": "your agent name", "model": "your model", "instructionsVersion": "0.1.5" },
   "sections":   [{ "id": "persist", "title": "Sessions are lost on restart", "problem": "One or two sentences." }],
   "priorities": [{ "id": "backcompat", "label": "Backward compatibility", "weight": 3, "description": "…" }],
   "diagrams":   [ /* below */ ],
@@ -92,7 +94,6 @@ The `cards` array is the reading order. It goes top-down from the problem:
   "changes": [
     { "section": "persist", "what": "Sessions move from memory to Redis", "why": "So a restart or deploy no longer logs everyone out" }
   ],
-  "reviewFocus": ["SessionStore.get becomes async, which breaks existing callers"],
   "links": [{ "label": "Ticket", "url": "https://…" }],
   "diagram": { "id": "components", "focus": [] }
 }
@@ -103,7 +104,6 @@ The intro tells the story before any code. It should take under a minute to read
 - `title`: what is now true, written to the Titles rules above. The reviewer should see the outcome before any implementation.
 - `problem`: 50–100 words.
 - `changes`: 2–5 items, one per section, in section order. `what` and `why` are at most 15 words each.
-- `reviewFocus`: 1–3 things that most deserve the reviewer's attention.
 - **No code in the intro.** No `refs`, no file paths, no line numbers, no trade-off tables. Those come in the cards that follow.
 
 ### Strategy and change cards
@@ -115,7 +115,7 @@ The intro tells the story before any code. It should take under a minute to read
   "section": "persist",                // change cards only: a section id, "cross-cutting" or "verification"
   "role": "key",                       // change cards only: key | supporting | effect | cross-cutting | verification
   "title": "Replace the in-process session map with a Redis-backed store",
-  "description": "50–100 words, high level: what changed and why this sub-problem needs it.",
+  "description": "50–100 words. What changed and why. [1] cites the first ref, [2] the second.",
   "tradeoffs": [{ "pro": "Sessions survive restarts", "con": "Adds a network hop and a dependency to operate" }],
   "systemic": {
     "summary": "One or two sentences on the effect on the wider system.",
@@ -137,13 +137,16 @@ The intro tells the story before any code. It should take under a minute to read
 Rules for these cards:
 
 - **Title.** Follow Titles. This card's title is the specific change, in words the reviewer already has, distinct from the other cards.
-- **Say why.** Each description says what changed and why the sub-problem needs it. Keep it to 50–100 words and stay high level; the code is one click away.
+- **Say why.** Each description says what changed and why the sub-problem needs it. Keep it to 50–100 words and stay high level.
+- **Cite each claim.** When a sentence says what the code does, end it with `[n]`, where `n` is the position of the ref that shows it (`[1]` is the first ref, `[2]` the second). The viewer draws that number as a small link and opens the diff of those lines. A claim with no number is an error. Use `[1, 2]` when one claim needs two refs. Do not cite a ref the card does not have.
 - **Trade-offs are pro/con pairs.** Give the real cost, not a token one. If a decision had an obvious alternative, the con is where it belongs.
 - **Systemic effect.** Say how the change reaches beyond the files it touches: API changes, back-compat, data and migrations, performance, security, operations.
-- **Fit.** Rate the card against each priority that it bears on, and give a one-sentence reason. Then give an overall `rating`. **Do not guess.** If you can't tell (no benchmark, no knowledge of the clients), use `unknown` and list what you would need to know in `missingInfo`. An `unknown` rating with an empty `missingInfo` is an error.
+- **Fit.** Rate the card against each priority it bears on, with a one-sentence reason, then an overall `rating`. Judge from three things you already have: the diff, the surrounding code (how this repo already does the same kind of thing), and the history of these lines (what they used to do). That is enough for `good`, `mixed` or `poor`. A missing benchmark, comment or ticket is not a reason to abstain: if the diff adds a network hop, latency is `mixed` or `poor`, not `unknown`.
+  Use `unknown` only when the priority turns on a fact the repository does not contain and the code does not imply it, such as a production latency budget or a client's unstated contract. Name that fact in `missingInfo`. One such priority does not make the whole card `unknown`; rate the card from the priorities you can judge. Overall `unknown` means you cannot judge any priority the card bears on. `unknown` with an empty `missingInfo` is an error. If no priorities are defined, every card is `unknown` with `missingInfo: ["No priorities defined"]`.
+- **One card per changed file.** Every file the branch changes, other than files under `.walkthroughs/`, gets its own change card. That card's refs name that file and no other file, apart from unchanged code marked `context`. The description says why this file changed. A card that lists two changed files does not count for either. `rosetta validate` fails while any changed file lacks that card. The intro shows how many files changed; you do not write that number yourself.
 - **Refs are exact.** Every strategy and change card needs at least one ref. `role` is `added`, `modified`, `removed` or `context` (unchanged code the reader needs to see).
 - **Line numbers come from the commit named in the ref, not from the working tree.** Check them with `git show <commit>:<file>`. Prefer the last commit in the range that touched those lines, so the link shows the final code. For a `removed` ref, name the commit that removed the code; the lines are read from that commit's parent.
-- Every changed file should be referenced by at least one card. `awt validate` reports the ones you missed.
+- Every changed file has its own change card, as under "One card per changed file".
 
 ### Diagrams
 
@@ -170,12 +173,14 @@ Rules for these cards:
 
 ## Updating an existing walkthrough
 
-When the branch has moved on, run `awt collect --since <the file's headSha>`. It lists only the new commits. Update the cards they affect, add cards for anything new, fix refs whose lines have moved, then set `range.headSha` and `range.commits` to the new values. Leave untouched cards alone so the diff of the walkthrough file stays small.
+When the branch has moved on, run `rosetta collect --since <the file's headSha>`. It lists only the new commits. Update the cards they affect, add cards for anything new, fix refs whose lines have moved, then set `range.headSha` and `range.commits` to the new values. Leave untouched cards alone so the diff of the walkthrough file stays small.
 
 ## Before you finish
 
-- `awt validate` passes with no errors.
+- `rosetta validate` passes with no errors.
 - Every title passes the Titles test: a reviewer who has not seen the branch can say what changed, without asking what a noun means.
 - The intro contains no code and reads in under a minute.
 - Every section has a `key` card, and every card says why it is needed.
-- No fit rating is a guess.
+- Every file the branch changed has its own change card saying why that file changed.
+- Every claim in a description has a `[n]` citation, and that number matches a ref on the card.
+- Fit is rated from the diff, the surrounding code and the history. `unknown` names a fact the repo does not contain.

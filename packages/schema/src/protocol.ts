@@ -17,7 +17,7 @@ export interface ViewerData {
 export type ViewerMessage =
   | { type: 'ready' }
   | { type: 'openRef'; file: string; lines?: [number, number]; commit: string; removed?: boolean }
-  | { type: 'openCommitDiff'; file: string; commit: string }
+  | { type: 'openCommitDiff'; file: string; commit: string; lines?: [number, number] }
   | { type: 'openCommit'; commit: string }
   | { type: 'openRangeDiff'; file: string };
 

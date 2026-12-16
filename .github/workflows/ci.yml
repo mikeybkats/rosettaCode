@@ -32,8 +32,8 @@ jobs:
       # Extension inside a real VS Code (needs a display).
       - run: xvfb-run -a pnpm test:vscode
 
-      - run: pnpm --filter architectural-walkthrough package
+      - run: pnpm --filter rosetta-code package
       - uses: actions/upload-artifact@v4
         with:
-          name: architectural-walkthrough-vsix
-          path: packages/vscode/architectural-walkthrough.vsix
+          name: rosetta-code-vsix
+          path: packages/vscode/rosetta-code.vsix

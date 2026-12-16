@@ -1,27 +1,27 @@
 {
-  "name": "architectural-walkthrough",
+  "name": "rosetta",
   "private": true,
   "version": "0.1.0",
-  "description": "Architectural tours of a branch's changes: a checked-in walkthrough file, the awt CLI, and a VS Code / Cursor viewer.",
+  "description": "Rosetta Code writes architectural walkthroughs of a branch: a checked-in walkthrough file, the rosetta CLI, and a VS Code / Cursor viewer.",
   "type": "module",
   "packageManager": "pnpm@12.29.0",
   "engines": {
     "node": ">=20"
   },
   "scripts": {
-    "build": "pnpm run build:libs && pnpm --filter @awt/viewer build && pnpm --filter architectural-walkthrough build",
+    "build": "pnpm run build:libs && pnpm --filter @awt/viewer build && pnpm --filter rosetta-code build",
     "build:libs": "node scripts/embed-instructions.mjs && tsc -b packages/schema packages/core packages/mcp packages/cli && node packages/schema/dist/write-json-schema.js",
-    "typecheck": "pnpm run build:libs && pnpm --filter @awt/viewer typecheck && pnpm --filter architectural-walkthrough typecheck",
+    "typecheck": "pnpm run build:libs && pnpm --filter @awt/viewer typecheck && pnpm --filter rosetta-code typecheck",
     "lint": "eslint .",
     "test": "vitest run",
     "test:viewer": "pnpm --filter @awt/viewer test:e2e",
-    "test:vscode": "pnpm --filter architectural-walkthrough test",
+    "test:vscode": "pnpm --filter rosetta-code test",
     "test:all": "pnpm test && pnpm test:viewer && pnpm test:vscode",
     "fixtures": "node examples/make-fixtures.ts --with-walkthrough",
-    "awt": "node packages/cli/dist/bin.js",
-    "package": "pnpm run build && pnpm --filter architectural-walkthrough package",
-    "publish:vsce": "pnpm --filter architectural-walkthrough publish:vsce",
-    "publish:ovsx": "pnpm --filter architectural-walkthrough publish:ovsx"
+    "rosetta": "node packages/cli/dist/bin.js",
+    "package": "pnpm run build && pnpm --filter rosetta-code package",
+    "publish:vsce": "pnpm --filter rosetta-code publish:vsce",
+    "publish:ovsx": "pnpm --filter rosetta-code publish:ovsx"
   },
   "devDependencies": {
     "@eslint/js": "latest",

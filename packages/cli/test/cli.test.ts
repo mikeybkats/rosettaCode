@@ -19,7 +19,7 @@ async function awt(...argv: string[]) {
 const read = (path: string) => readFileSync(join(fixture.root, path), 'utf8');
 const FILE = '.walkthroughs/redis-sessions.walkthrough.json';
 
-describe('awt', () => {
+describe('rosetta', () => {
   it('prints help', async () => {
     const result = await awt('--help');
     expect(result.code).toBe(0);
@@ -59,7 +59,9 @@ describe('awt', () => {
   it('validate exits 1 and explains each error', async () => {
     const broken = example();
     broken.cards[2].refs[0].lines = [18, 400];
-    broken.cards[8].fit.missingInfo = [];
+    const tests = broken.cards.find((c) => c.id === 'tests');
+    tests.fit.rating = 'unknown';
+    tests.fit.missingInfo = [];
     writeFileSync(join(fixture.root, 'broken.walkthrough.json'), JSON.stringify(broken));
     const result = await awt('validate', 'broken.walkthrough.json');
     expect(result.code).toBe(1);
@@ -95,7 +97,7 @@ describe('awt', () => {
     // Self-contained: no script, stylesheet or image is fetched from anywhere.
     expect(html).not.toMatch(/<script[^>]+src=|<link[^>]+href=/);
     const data = JSON.parse(/<script id="awt-data" type="application\/json">(.*?)<\/script>/s.exec(html)![1]!);
-    expect(data.walkthrough.cards).toHaveLength(9);
+    expect(data.walkthrough.cards).toHaveLength(13);
     expect(data.repoUrl).toBe('https://github.com/acme/app');
     expect(data.repoRoot).toBe(fixture.root);
     expect(data.defaultPriorities).toHaveLength(3);
@@ -106,7 +108,7 @@ describe('awt', () => {
   });
 });
 
-describe('awt init --agents', () => {
+describe('rosetta init --agents', () => {
   it('writes every adapter from the one instructions file', async () => {
     writeFileSync(join(fixture.root, 'AGENTS.md'), '# Agents\n\nUse pnpm.\n');
     writeFileSync(join(fixture.root, '.mcp.json'), JSON.stringify({ mcpServers: { other: { command: 'x' } } }));
@@ -115,30 +117,33 @@ describe('awt init --agents', () => {
 
     const agents = read('AGENTS.md');
     expect(agents).toContain('Use pnpm.');
-    expect(agents).toContain('awt prompt');
+    expect(agents).toContain('Do not ask the user to paste');
+    expect(agents).toContain('rosetta collect');
 
-    const skill = read('.agents/skills/architectural-walkthrough/SKILL.md');
-    expect(skill).toMatch(/^---\nname: architectural-walkthrough\ndescription: /);
-    expect(read('.claude/skills/architectural-walkthrough/SKILL.md')).toBe(skill);
-    expect(read('.cursor/rules/walkthrough.mdc')).toContain('alwaysApply: false');
-    expect(read('.github/prompts/walkthrough.prompt.md')).toContain('agent: agent');
+    const skill = read('.agents/skills/rosetta-code/SKILL.md');
+    expect(skill).toMatch(/^---\nname: rosetta-code\ndescription: /);
+    expect(read('.claude/skills/rosetta-code/SKILL.md')).toBe(skill);
+    expect(read('.cursor/rules/rosetta.mdc')).toContain('alwaysApply: false');
+    expect(read('.cursor/skills/rosetta-code/SKILL.md')).toBe(skill);
+    expect(read('.cursor/commands/rosetta.md')).toContain('Do not ask the user to paste a prompt');
+    expect(read('.github/prompts/rosetta.prompt.md')).toContain('agent: agent');
 
     // The same instructions body in every adapter.
     const body = (text: string) => text.slice(text.indexOf('# Write an architectural walkthrough'));
-    expect(body(read('.cursor/rules/walkthrough.mdc'))).toBe(body(skill));
-    expect(body(read('.github/prompts/walkthrough.prompt.md'))).toBe(body(skill));
+    expect(body(read('.cursor/rules/rosetta.mdc'))).toBe(body(skill));
+    expect(body(read('.github/prompts/rosetta.prompt.md'))).toBe(body(skill));
     expect(body(skill)).toContain('Line numbers come from the commit named in the ref');
 
     const mcp = JSON.parse(read('.mcp.json'));
     expect(mcp.mcpServers.other).toEqual({ command: 'x' });
-    expect(mcp.mcpServers.awt).toEqual({ command: 'awt', args: ['mcp'] });
-    expect(JSON.parse(read('.vscode/mcp.json')).servers.awt.args).toEqual(['mcp']);
+    expect(mcp.mcpServers.rosetta).toEqual({ command: 'rosetta', args: ['mcp'] });
+    expect(JSON.parse(read('.vscode/mcp.json')).servers.rosetta.args).toEqual(['mcp']);
   });
 
   it('is idempotent: running again does not duplicate the AGENTS.md section', async () => {
     await awt('init', '--agents', 'agents-md');
     await awt('init', '--agents', 'agents-md');
-    expect(read('AGENTS.md').match(/awt:start/g)).toHaveLength(1);
+    expect(read('AGENTS.md').match(/rosetta:start/g)).toHaveLength(1);
   });
 
   it('keeps an existing priorities.json and rejects unknown adapters', async () => {

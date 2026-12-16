@@ -1,5 +1,6 @@
+import { execFileSync } from 'node:child_process';
 import * as assert from 'node:assert/strict';
-import { readFileSync, writeFileSync } from 'node:fs';
+import { readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import * as vscode from 'vscode';
 import type { ExtensionApi } from '../../extension.js';
@@ -28,12 +29,13 @@ function activeDiff(): vscode.TabInputTextDiff | undefined {
   return input instanceof vscode.TabInputTextDiff ? input : undefined;
 }
 
-describe('Architectural Walkthrough extension', () => {
+describe('Rosetta Code extension', () => {
   let api: ExtensionApi;
 
   before(async () => {
-    const extension = vscode.extensions.getExtension<ExtensionApi>('architectural-walkthrough.architectural-walkthrough');
+    const extension = vscode.extensions.getExtension<ExtensionApi>('rosetta-code.rosetta-code');
     assert.ok(extension, 'extension is installed');
+    await vscode.workspace.getConfiguration('rosetta').update('autoOpen', false, vscode.ConfigurationTarget.Global);
     api = await extension.activate();
     // The Git extension discovers the repository asynchronously.
     await until(() => {
@@ -46,6 +48,14 @@ describe('Architectural Walkthrough extension', () => {
   });
 
   afterEach(() => vscode.commands.executeCommand('workbench.action.closeAllEditors'));
+
+  it('installs the bundled rosetta CLI', () => {
+    assert.ok(api.cliPath, 'cli shim is installed');
+    const out = execFileSync(api.cliPath, ['--help'], { encoding: 'utf8' });
+    assert.match(out, /collect/);
+    assert.match(out, /validate/);
+    assert.match(out, /init/);
+  });
 
   describe('openRef', () => {
     it('opens the working-tree file when it matches the file at the commit', async () => {
@@ -92,8 +102,8 @@ describe('Architectural Walkthrough extension', () => {
   });
 
   describe('diffs', () => {
-    it('openCommitDiff diffs the file between the commit and its parent', async () => {
-      await api.actions.openCommitDiff(root, { file: 'src/middleware/auth.ts', commit: 'f34b9d8' });
+    it('openCommitDiff diffs the file between the commit and its parent and selects the cited lines', async () => {
+      await api.actions.openCommitDiff(root, { file: 'src/middleware/auth.ts', commit: 'f34b9d8', lines: [5, 14] });
       const diff = await until(activeDiff, 'a diff editor');
       assert.equal(gitRef(diff.original), 'f34b9d8^');
       assert.equal(gitRef(diff.modified), 'f34b9d8');
@@ -101,6 +111,8 @@ describe('Architectural Walkthrough extension', () => {
       const [before, after] = await Promise.all([vscode.workspace.openTextDocument(diff.original), vscode.workspace.openTextDocument(diff.modified)]);
       assert.match(before.getText(), /export function requireSession/);
       assert.match(after.getText(), /export async function requireSession/);
+      const editor = await until(() => vscode.window.visibleTextEditors.find((item) => item.document.uri.toString() === diff.modified.toString()), 'the new side of the diff');
+      assert.deepEqual(lines(editor), [5, 14]);
     });
 
     it('openRangeDiff diffs the file between baseSha and headSha', async () => {
@@ -113,10 +125,10 @@ describe('Architectural Walkthrough extension', () => {
 
   describe('viewer panel', () => {
     it('opens a webview, loads the walkthrough and routes clicks to the editor', async () => {
-      await vscode.commands.executeCommand('awt.open', walkthrough);
+      await vscode.commands.executeCommand('rosetta.open', walkthrough);
       const panel = await until(() => api.panelFor(walkthrough), 'the panel');
       const tab = await until(() => vscode.window.tabGroups.all.flatMap((g) => g.tabs).find((t) => t.input instanceof vscode.TabInputWebview), 'a webview tab');
-      assert.match((tab.input as vscode.TabInputWebview).viewType, /awt\.walkthrough/);
+      assert.match((tab.input as vscode.TabInputWebview).viewType, /rosetta\.walkthrough/);
 
       // The webview announces itself with "ready"; the panel answers with the data.
       await until(() => panel.data, 'the webview to load the walkthrough');
@@ -126,19 +138,33 @@ describe('Architectural Walkthrough extension', () => {
       assert.equal(panel.data!.defaultPriorities?.length, 3);
       assert.equal(panel.panel.title, 'Move session storage to Redis');
 
-      // A click on a ref chip arrives as this message.
-      await panel.onMessage({ type: 'openRef', file: 'src/redis/client.ts', lines: [12, 23], commit: '8f0e67e' });
-      const editor = await until(() => vscode.window.activeTextEditor, 'an editor');
-      assert.ok(editor.document.uri.fsPath.endsWith('src/redis/client.ts'));
-      assert.deepEqual(lines(editor), [12, 23]);
+      // A click on a ref opens the commit diff with the cited lines selected.
+      await panel.onMessage({ type: 'openCommitDiff', file: 'src/redis/client.ts', lines: [12, 23], commit: '8f0e67e' });
+      const refDiff = await until(activeDiff, 'the ref diff');
+      assert.equal(gitRef(refDiff.modified), '8f0e67e');
+      assert.ok(refDiff.modified.path.endsWith('src/redis/client.ts'));
 
       await panel.onMessage({ type: 'openRangeDiff', file: 'src/server.ts' });
       const diff = await until(activeDiff, 'a diff editor');
       assert.equal(gitRef(diff.original), BASE);
     });
 
+    it('opens the viewer when an agent writes a walkthrough file', async () => {
+      await vscode.workspace.getConfiguration('rosetta').update('autoOpen', true, vscode.ConfigurationTarget.Global);
+      const dest = vscode.Uri.joinPath(root, '.walkthroughs/auto-open.walkthrough.json');
+      try {
+        writeFileSync(dest.fsPath, readFileSync(walkthrough.fsPath));
+        const panel = await until(() => api.panelFor(dest), 'the viewer to open on write');
+        await until(() => panel.data, 'the webview to load');
+        assert.equal(panel.data!.walkthrough.title, 'Move session storage to Redis');
+      } finally {
+        await vscode.workspace.getConfiguration('rosetta').update('autoOpen', false, vscode.ConfigurationTarget.Global);
+        rmSync(dest.fsPath, { force: true });
+      }
+    });
+
     it('reloads when the file is saved', async () => {
-      await vscode.commands.executeCommand('awt.open', walkthrough);
+      await vscode.commands.executeCommand('rosetta.open', walkthrough);
       const panel = await until(() => api.panelFor(walkthrough), 'the panel');
       await until(() => panel.data, 'first load');
       const original = readFileSync(walkthrough.fsPath, 'utf8');
@@ -155,7 +181,7 @@ describe('Architectural Walkthrough extension', () => {
 
   describe('validation', () => {
     it('reports nothing for the valid example', async () => {
-      await vscode.commands.executeCommand('awt.validate', walkthrough);
+      await vscode.commands.executeCommand('rosetta.validate', walkthrough);
       assert.deepEqual(vscode.languages.getDiagnostics(walkthrough), []);
     });
 
@@ -166,8 +192,8 @@ describe('Architectural Walkthrough extension', () => {
       const file = vscode.Uri.joinPath(root, '.walkthroughs/broken.walkthrough.json');
       writeFileSync(file.fsPath, JSON.stringify(broken, null, 2));
 
-      await vscode.commands.executeCommand('awt.validate', file);
-      const diagnostics = vscode.languages.getDiagnostics(file).filter((d) => d.source === 'awt');
+      await vscode.commands.executeCommand('rosetta.validate', file);
+      const diagnostics = vscode.languages.getDiagnostics(file).filter((d) => d.source === 'rosetta');
       const document = await vscode.workspace.openTextDocument(file);
 
       const error = diagnostics.find((d) => d.code === 'ref-lines');
@@ -184,7 +210,7 @@ describe('Architectural Walkthrough extension', () => {
 
   describe('export', () => {
     it('writes Markdown with Mermaid next to the walkthrough', async () => {
-      const target = (await vscode.commands.executeCommand('awt.export', walkthrough)) as vscode.Uri;
+      const target = (await vscode.commands.executeCommand('rosetta.export', walkthrough)) as vscode.Uri;
       const markdown = readFileSync(target.fsPath, 'utf8');
       assert.ok(target.fsPath.endsWith('redis-sessions.walkthrough.md'));
       assert.match(markdown, /^# Move session storage to Redis/);

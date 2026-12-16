@@ -45,7 +45,7 @@ function webviewPage(data: unknown): string {
 </html>`;
 }
 
-/** Builds the page under test the same way `awt export --html` does, from the checked-in example. */
+/** Builds the page under test the same way `rosetta export --html` does, from the checked-in example. */
 export default function globalSetup() {
   const template = readFileSync(join(here, '../dist/standalone/index.html'), 'utf8');
   const example = JSON.parse(readFileSync(join(here, '../../../examples/redis-sessions/redis-sessions.walkthrough.json'), 'utf8'));

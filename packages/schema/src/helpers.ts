@@ -2,9 +2,41 @@ import { CROSS_CUTTING, VERIFICATION, type Card, type ChangeRole, type Walkthrou
 
 /** Pure helpers shared by the validator, the exporter and the viewer. No Node APIs here. */
 
+/** `[1]` or `[1, 2]` in a description, pointing at refs by position (1 is the first ref). A fresh regex each call: a shared /g pattern remembers where it last matched. */
+const citationPattern = () => /\[(\d+(?:\s*,\s*\d+)*)\]/g;
+
+export type DescriptionPart = { type: 'text'; text: string } | { type: 'cite'; n: number };
+
+/** Splits a description into prose and the citation numbers embedded in it. */
+export function descriptionParts(text: string): DescriptionPart[] {
+  const parts: DescriptionPart[] = [];
+  let last = 0;
+  for (const match of text.matchAll(citationPattern())) {
+    const start = match.index ?? 0;
+    if (start > last) parts.push({ type: 'text', text: text.slice(last, start) });
+    for (const raw of match[1]!.split(',')) parts.push({ type: 'cite', n: Number(raw.trim()) });
+    last = start + match[0].length;
+  }
+  if (last < text.length || parts.length === 0) parts.push({ type: 'text', text: text.slice(last) });
+  return parts;
+}
+
 export function wordCount(text: string): number {
-  const words = text.trim().match(/\S+/g);
+  const prose = text.replace(citationPattern(), '');
+  const words = prose.trim().match(/\S+/g);
   return words ? words.length : 0;
+}
+
+/** How many different files the change cards point at, ignoring unchanged `context` refs. */
+export function changedFileCount(walkthrough: Walkthrough): number {
+  const files = new Set<string>();
+  for (const card of walkthrough.cards) {
+    if (card.kind !== 'change') continue;
+    for (const ref of card.refs) {
+      if (ref.role !== 'context') files.add(ref.file);
+    }
+  }
+  return files.size;
 }
 
 export const DESCRIPTION_WORDS = { min: 50, max: 100 } as const;

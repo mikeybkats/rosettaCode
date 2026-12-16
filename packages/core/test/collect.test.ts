@@ -10,7 +10,7 @@ beforeAll(() => {
 });
 afterAll(() => fixture.cleanup());
 
-describe('awt collect', () => {
+describe('rosetta collect', () => {
   it('matches the snapshot for the redis-sessions fixture', async () => {
     const context = await collectContext({ cwd: fixture.root });
     // Only the two machine-specific fields are masked; shas and dates are deterministic.

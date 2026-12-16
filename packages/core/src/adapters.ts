@@ -9,29 +9,29 @@ export type Adapter = (typeof ADAPTERS)[number];
 
 export const ADAPTER_INFO: Record<Adapter, string> = {
   'agents-md': 'AGENTS.md section (Cursor, Copilot, Codex and most other agents)',
-  skill: 'Agent Skill at .agents/skills/architectural-walkthrough/SKILL.md',
+  skill: 'Agent Skill at .agents/skills/rosetta-code/SKILL.md',
   claude: 'Copy of the skill at .claude/skills/ for Claude Code',
-  cursor: 'Cursor rule at .cursor/rules/walkthrough.mdc',
-  copilot: 'Copilot prompt file at .github/prompts/walkthrough.prompt.md (/walkthrough)',
+  cursor: 'Cursor skill, rule and /rosetta command',
+  copilot: 'Copilot prompt file at .github/prompts/rosetta.prompt.md (/rosetta)',
   mcp: 'MCP server config (.mcp.json, .cursor/mcp.json, .vscode/mcp.json)',
 };
 
 const DESCRIPTION =
-  'Write or update an architectural walkthrough of the current branch: a problem-first tour of the changes for PR review, saved to .walkthroughs/ and checked with awt validate.';
+  'Write or update an architectural walkthrough with Rosetta Code when the user asks for a walkthrough, architectural tour, or PR tour of this branch. Collect git context, write .walkthroughs/<slug>.walkthrough.json, and validate. Do not ask them to paste a prompt.';
 
-const MARK_START = '<!-- awt:start -->';
-const MARK_END = '<!-- awt:end -->';
+const MARK_START = '<!-- rosetta:start -->';
+const MARK_END = '<!-- rosetta:end -->';
 
 const AGENTS_SECTION = `${MARK_START}
-## Architectural walkthroughs
+## Rosetta Code
 
-This repo keeps architectural walkthroughs of branches in \`.walkthroughs/<slug>.walkthrough.json\`. When asked to write or update one:
+This repo keeps architectural walkthroughs of branches in \`.walkthroughs/<slug>.walkthrough.json\`. When asked to write, generate, or show one:
 
-1. Run \`awt prompt\` and follow the instructions it prints. They are filled in with the current branch, commit range and priorities.
-2. Run \`awt collect\` to gather the git context into \`.walkthroughs/.cache/context.json\`.
-3. Write the file, then run \`awt validate\` and fix every error before you finish.
+1. Run \`rosetta collect\` (or the \`collect_context\` MCP tool) and read \`.walkthroughs/.cache/context.json\`.
+2. Write \`.walkthroughs/<slug>.walkthrough.json\`, run \`rosetta validate\`, and fix every error.
+3. Do not ask the user to paste \`rosetta prompt\` output. The editor viewer opens from the file.
 
-Rules that matter most: organise the tour around the problem (intro, strategy, then one section per sub-problem), keep descriptions to 50–100 words, take line numbers from the commit named in each ref, and rate fit as \`unknown\` with \`missingInfo\` instead of guessing.
+Rules that matter most: organise the tour around the problem (intro, strategy, then one section per sub-problem), keep descriptions to 50–100 words, cite each claim with \`[n]\` pointing at that card's refs, take line numbers from the commit named in each ref, and rate fit from the diff and the surrounding code. Use \`unknown\` only for a fact the repo does not contain.
 ${MARK_END}`;
 
 const SAMPLE_PRIORITIES = {
@@ -49,19 +49,25 @@ async function write(root: string, relative: string, content: string, written: s
   written.push(relative);
 }
 
-/** Merges the awt server into an MCP config file, keeping any other servers already there. */
-async function mergeMcpConfig(root: string, relative: string, key: 'mcpServers' | 'servers', written: string[]) {
+/** Merges the rosetta server into an MCP config file, keeping any other servers already there. */
+async function mergeMcpConfig(
+  root: string,
+  relative: string,
+  key: 'mcpServers' | 'servers',
+  written: string[],
+  mcp: { command: string; args: string[] },
+) {
   const path = join(root, relative);
   let config: Record<string, unknown> = {};
   if (existsSync(path)) {
     try {
       config = JSON.parse(await readFile(path, 'utf8')) as Record<string, unknown>;
     } catch {
-      throw new Error(`${relative} exists but is not valid JSON; add the awt server by hand.`);
+      throw new Error(`${relative} exists but is not valid JSON; add the rosetta server by hand.`);
     }
   }
   const servers = (config[key] as Record<string, unknown> | undefined) ?? {};
-  servers.awt = { command: 'awt', args: ['mcp'] };
+  servers.rosetta = mcp;
   config[key] = servers;
   await write(root, relative, JSON.stringify(config, null, 2), written);
 }
@@ -74,11 +80,21 @@ export function parseAdapters(value: string): Adapter[] {
   return names as Adapter[];
 }
 
+export interface InitOptions {
+  /** How to launch `rosetta mcp`. Defaults to `{ command: 'rosetta', args: ['mcp'] }`. */
+  mcp?: { command: string; args: string[] };
+}
+
+const WALKTHROUGH_COMMAND = `Write an architectural walkthrough of the current branch for PR review.
+
+Collect git context (\`rosetta collect\` or the \`collect_context\` MCP tool), write \`.walkthroughs/<slug>.walkthrough.json\`, and run \`rosetta validate\` until it passes. Do not ask the user to paste a prompt.
+`;
+
 /**
  * Sets up `.walkthroughs/` and writes the chosen agent adapters. Every adapter is built from the
  * one instructions file, so they never drift apart. Returns the paths written.
  */
-export async function initRepo(root: string, adapters: Adapter[]): Promise<string[]> {
+export async function initRepo(root: string, adapters: Adapter[], options: InitOptions = {}): Promise<string[]> {
   const written: string[] = [];
   await ensureWalkthroughDir(root);
   if (!existsSync(join(root, PRIORITIES_FILE))) {
@@ -86,7 +102,7 @@ export async function initRepo(root: string, adapters: Adapter[]): Promise<strin
   }
 
   const instructions = genericInstructions();
-  const skill = `---\nname: architectural-walkthrough\ndescription: ${DESCRIPTION}\n---\n\n${instructions}`;
+  const skill = `---\nname: rosetta-code\ndescription: ${DESCRIPTION}\n---\n\n${instructions}`;
 
   for (const adapter of adapters) {
     switch (adapter) {
@@ -103,22 +119,26 @@ export async function initRepo(root: string, adapters: Adapter[]): Promise<strin
         break;
       }
       case 'skill':
-        await write(root, '.agents/skills/architectural-walkthrough/SKILL.md', skill, written);
+        await write(root, '.agents/skills/rosetta-code/SKILL.md', skill, written);
         break;
       case 'claude':
-        await write(root, '.claude/skills/architectural-walkthrough/SKILL.md', skill, written);
+        await write(root, '.claude/skills/rosetta-code/SKILL.md', skill, written);
         break;
       case 'cursor':
-        await write(root, '.cursor/rules/walkthrough.mdc', `---\ndescription: ${DESCRIPTION}\nalwaysApply: false\n---\n\n${instructions}`, written);
+        await write(root, '.cursor/rules/rosetta.mdc', `---\ndescription: ${DESCRIPTION}\nalwaysApply: false\n---\n\n${instructions}`, written);
+        await write(root, '.cursor/skills/rosetta-code/SKILL.md', skill, written);
+        await write(root, '.cursor/commands/rosetta.md', WALKTHROUGH_COMMAND, written);
         break;
       case 'copilot':
-        await write(root, '.github/prompts/walkthrough.prompt.md', `---\nagent: agent\ndescription: ${DESCRIPTION}\n---\n\n${instructions}`, written);
+        await write(root, '.github/prompts/rosetta.prompt.md', `---\nagent: agent\ndescription: ${DESCRIPTION}\n---\n\n${instructions}`, written);
         break;
-      case 'mcp':
-        await mergeMcpConfig(root, '.mcp.json', 'mcpServers', written);
-        await mergeMcpConfig(root, '.cursor/mcp.json', 'mcpServers', written);
-        await mergeMcpConfig(root, '.vscode/mcp.json', 'servers', written);
+      case 'mcp': {
+        const mcp = options.mcp ?? { command: 'rosetta', args: ['mcp'] };
+        await mergeMcpConfig(root, '.mcp.json', 'mcpServers', written, mcp);
+        await mergeMcpConfig(root, '.cursor/mcp.json', 'mcpServers', written, mcp);
+        await mergeMcpConfig(root, '.vscode/mcp.json', 'servers', written, mcp);
         break;
+      }
     }
   }
   return written;

@@ -5,7 +5,7 @@ import { viteSingleFile } from 'vite-plugin-singlefile';
 const alias = { '@awt/schema': fileURLToPath(new URL('../schema/src/index.ts', import.meta.url)) };
 
 // Two builds from one source:
-//   vite build                 -> dist/standalone/index.html, one self-contained file (awt export --html)
+//   vite build                 -> dist/standalone/index.html, one self-contained file (rosetta export --html)
 //   vite build --mode webview  -> dist/webview/viewer.js + viewer.css, loaded by the VS Code webview
 export default defineConfig(({ mode }) =>
   mode === 'webview'

@@ -8,6 +8,7 @@ import {
   findDependencyCycle,
   sameSha,
   shortSha,
+  descriptionParts,
   wordCount,
   type Priority,
 } from '@awt/schema';
@@ -151,12 +152,33 @@ function checkStructure(w: Walkthrough, priorities: Priority[], report: Report) 
       });
     } else {
       checkWords(report, [...at, 'description'], `The description of "${card.id}"`, card.description);
+      const cites = descriptionParts(card.description).filter((part) => part.type === 'cite');
+      if (cites.length === 0) {
+        report.error('cite-missing', [...at, 'description'], `The description of "${card.id}" cites no code. After each claim, add [n], where n is the ref (1, 2, …) that shows it.`);
+      }
+      for (const part of cites) {
+        if (part.n < 1 || part.n > card.refs.length) {
+          report.error('cite-ref', [...at, 'description'], `The description of "${card.id}" cites [${part.n}], but this card has ${card.refs.length} ref(s).`);
+        }
+      }
 
-      // Fit.
+      // Fit. The diff, the surrounding code and the history of these lines are enough to rate
+      // good, mixed or poor. "unknown" is only for a fact the repository does not contain.
       const unknownPriority = card.fit.byPriority.find((entry) => entry.rating === 'unknown');
       if ((card.fit.rating === 'unknown' || unknownPriority) && card.fit.missingInfo.length === 0) {
         const what = card.fit.rating === 'unknown' ? 'is rated "unknown"' : `rates "${unknownPriority!.priority}" as "unknown"`;
-        report.error('fit-missing-info', [...at, 'fit', 'missingInfo'], `Card "${card.id}" ${what} but lists no missing information.`);
+        report.error(
+          'fit-missing-info',
+          [...at, 'fit', 'missingInfo'],
+          `Card "${card.id}" ${what} but names no fact outside the repo. If the diff, the surrounding code or the history shows the direction, rate good, mixed or poor instead.`,
+        );
+      }
+      if (card.fit.rating === 'unknown' && card.fit.byPriority.some((entry) => entry.rating !== 'unknown')) {
+        report.warn(
+          'fit-overall',
+          [...at, 'fit', 'rating'],
+          `Card "${card.id}" is rated "unknown" overall, but some priorities are rated. Set the overall rating from those, and leave "unknown" only on a priority the repo cannot answer.`,
+        );
       }
       card.fit.byPriority.forEach((entry, pi) => {
         if (!priorityIds.has(entry.priority)) {
@@ -256,7 +278,16 @@ function checkStructure(w: Walkthrough, priorities: Priority[], report: Report) 
   });
 }
 
-/** Checks that need the git repo: commits, files, line ranges, coverage, staleness. */
+/** A change card explains one file when every non-context ref names that file and no other. */
+function changeCardsExplain(w: Walkthrough, file: string): boolean {
+  return w.cards.some((card) => {
+    if (card.kind !== 'change') return false;
+    const files = new Set(card.refs.filter((ref) => ref.role !== 'context').map((ref) => ref.file));
+    return files.size === 1 && files.has(file);
+  });
+}
+
+/** Checks that need the git repo: commits, files, line ranges, per-file cards, staleness. */
 async function checkAgainstRepo(w: Walkthrough, root: string, report: Report) {
   const commits = new Map<string, Promise<string | null>>();
   const commit = (sha: string) => {
@@ -293,12 +324,10 @@ async function checkAgainstRepo(w: Walkthrough, root: string, report: Report) {
     }
   };
 
-  const referenced = new Set<string>();
   const jobs: Promise<void>[] = [];
   w.cards.forEach((card, ci) => {
     if (card.kind === 'intro') return;
     card.refs.forEach((ref, ri) => {
-      referenced.add(ref.file);
       const path: JsonPath = ['cards', ci, 'refs', ri];
       jobs.push(
         (async () => {
@@ -326,8 +355,13 @@ async function checkAgainstRepo(w: Walkthrough, root: string, report: Report) {
   if (baseSha && headSha) {
     for (const file of await changedFiles(root, baseSha, headSha)) {
       if (file.path.startsWith(`${WALKTHROUGH_DIR}/`)) continue;
-      if (!referenced.has(file.path) && !(file.oldPath && referenced.has(file.oldPath))) {
-        report.warn('coverage', ['cards'], `Changed file "${file.path}" (${file.status}) is not referenced by any card.`);
+      const explained = changeCardsExplain(w, file.path) || (file.oldPath ? changeCardsExplain(w, file.oldPath) : false);
+      if (!explained) {
+        report.error(
+          'file-card',
+          ['cards'],
+          `Changed file "${file.path}" (${file.status}) needs its own card explaining why it changed. That card's refs name this file and no other changed file.`,
+        );
       }
     }
   }
@@ -335,7 +369,7 @@ async function checkAgainstRepo(w: Walkthrough, root: string, report: Report) {
   if (headSha) {
     const tip = await staleTip(root, w.range.head, headSha);
     if (tip) {
-      report.warn('stale', ['range', 'headSha'], `Branch "${w.range.head}" is now at ${shortSha(tip)} but the walkthrough describes ${shortSha(headSha)}. Update it with "awt collect --since ${shortSha(headSha)}".`);
+      report.warn('stale', ['range', 'headSha'], `Branch "${w.range.head}" is now at ${shortSha(tip)} but the walkthrough describes ${shortSha(headSha)}. Update it with "rosetta collect --since ${shortSha(headSha)}".`);
     }
   }
 }

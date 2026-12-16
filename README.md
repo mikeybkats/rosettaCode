@@ -1,4 +1,4 @@
-# Architectural Walkthrough
+# Rosetta Code
 
 Review a branch as an **architectural tour** instead of a file-by-file diff.
 
@@ -8,7 +8,7 @@ Any coding agent you already use (Cursor, Copilot, Claude Code, Codex, …) read
 
 The tour is organised around the problem, not around files:
 
-1. **Introduction**: the problem, the main changes and why each is needed, and what to look out for. No code.
+1. **Introduction**: the problem, then the main changes and why each is needed. No code.
 2. **Strategy**: the overall approach, with its trade-offs and how well it fits your priorities.
 3. **One section per sub-problem**: the key change that solves it, the supporting changes it needs, then what it affects.
 4. **Cross-cutting effects**, then **verification**.
@@ -24,39 +24,39 @@ pnpm install
 pnpm build
 
 # In the repo and branch you want a walkthrough of:
-awt init --agents all      # creates .walkthroughs/ and writes adapters for your agents
-awt prompt                 # prints the instructions for this branch; paste them into any agent
-awt validate               # the agent runs this too; it checks every ref against the repo
-awt export --html          # one self-contained HTML file, viewable in any browser
+rosetta init --agents all      # creates .walkthroughs/ and writes adapters for your agents
+rosetta prompt                 # optional filled-in instructions; after init, just ask the agent for a walkthrough
+rosetta validate               # the agent runs this too; it checks every ref against the repo
+rosetta export --html          # one self-contained HTML file, viewable in any browser
 ```
 
-Until the CLI is published, `awt` is `node packages/cli/dist/bin.js` (or `pnpm awt` from this repo).
+Until the CLI is published, `rosetta` is `node packages/cli/dist/bin.js` (or `pnpm rosetta` from this repo).
 
 To see the viewer on the built-in example:
 
 ```sh
 pnpm fixtures                                   # builds examples/fixtures/redis-sessions (a small git repo)
-pnpm awt export --html --worktree examples/fixtures/redis-sessions
+pnpm rosetta export --html --worktree examples/fixtures/redis-sessions
 open examples/fixtures/redis-sessions/.walkthroughs/redis-sessions.walkthrough.html
 ```
 
-## The `awt` CLI
+## The `rosetta` CLI
 
 | Command | What it does |
 |---|---|
-| `awt collect` | Gathers git context for the branch (commits, changed files, changed symbols, diffs with a size cap) into `.walkthroughs/.cache/context.json`. Deterministic, no LLM. `--since <sha>` collects only new commits, for updating a walkthrough. |
-| `awt prompt` | Prints the generation instructions filled in with the branch, range, output path and priorities. |
-| `awt validate [files]` | Checks the schema, that every commit, file and line range is real, card order, dependency cycles, fit ratings and diagram references. Warns on word counts, uncovered changed files and stale walkthroughs. Exits 1 on errors. |
-| `awt export <file>` | `--markdown` (default) for a PR description with Mermaid diagrams and permalinks, `--mermaid` for just the diagrams, `--html` for the standalone viewer. |
-| `awt schema` | Prints the JSON Schema. |
-| `awt init --agents <list>` | Writes agent adapters: `agents-md`, `skill`, `claude`, `cursor`, `copilot`, `mcp`, or `all`. |
-| `awt mcp` | Starts an MCP server (tools: `collect_context`, `get_schema`, `validate_walkthrough`, `export_markdown`; prompt: `generate_walkthrough`). |
+| `rosetta collect` | Gathers git context for the branch (commits, changed files, changed symbols, diffs with a size cap) into `.walkthroughs/.cache/context.json`. Deterministic, no LLM. `--since <sha>` collects only new commits, for updating a walkthrough. |
+| `rosetta prompt` | Prints the generation instructions filled in with the branch, range, output path and priorities. |
+| `rosetta validate [files]` | Checks the schema, that every commit, file and line range is real, card order, dependency cycles, fit ratings and diagram references. Warns on word counts, uncovered changed files and stale walkthroughs. Exits 1 on errors. |
+| `rosetta export <file>` | `--markdown` (default) for a PR description with Mermaid diagrams and permalinks, `--mermaid` for just the diagrams, `--html` for the standalone viewer. |
+| `rosetta schema` | Prints the JSON Schema. |
+| `rosetta init --agents <list>` | Writes agent adapters: `agents-md`, `skill`, `claude`, `cursor`, `copilot`, `mcp`, or `all`. |
+| `rosetta mcp` | Starts an MCP server (tools: `collect_context`, `get_schema`, `validate_walkthrough`, `export_markdown`; prompt: `generate_walkthrough`). |
 
 All commands accept `--worktree <path>`.
 
 ### Works with any agent
 
-Nothing depends on one vendor. The logic lives in the CLI and in one instructions file, [`packages/core/instructions/generate.md`](packages/core/instructions/generate.md). Every adapter that `awt init` writes is generated from that file, so they can't drift apart.
+Nothing depends on one vendor. The logic lives in the CLI and in one instructions file, [`packages/core/instructions/generate.md`](packages/core/instructions/generate.md). Every adapter that `rosetta init` writes is generated from that file, so they can't drift apart.
 
 ### Priorities
 
@@ -70,12 +70,12 @@ Line numbers in a ref are read at the commit the ref names, never from the worki
 
 ## The extension
 
-Commands, all under **Architectural Walkthrough**:
+Commands, all under **Rosetta Code**:
 
 - **Open**: shows a walkthrough. Also a CodeLens and a title-bar button on `*.walkthrough.json` files.
 - **Validate**: runs the validator and puts each issue on the JSON value that caused it, in the Problems panel.
 - **Export Markdown + Mermaid**
-- **Generate…**: copies the `awt prompt` output to the clipboard and opens the chat panel. Set `awt.agentCommand` (for example `claude`) to run a CLI agent in a terminal instead.
+- **Generate…**: copies the `rosetta prompt` output to the clipboard and opens the chat panel. After `rosetta init --agents cursor`, you can skip this and just ask the agent for an architectural walkthrough of the branch; it writes the file, validates, and the viewer opens. Set `rosetta.agentCommand` (for example `claude`) to run a CLI agent in a terminal instead.
 
 In the viewer: `j` / `k` or the arrow keys step through cards. A toggle switches between problem order and dependency order (foundations first). Clicking a diagram node selects the first card that focuses on it and shows links to its file and commits. The panel reloads when the file is saved and shows a banner when the branch has moved past the walkthrough.
 
@@ -91,7 +91,7 @@ Clicking a ref opens the working-tree file if it is identical to the file at the
 packages/
   schema/   Zod schema, generated JSON Schema, types, and pure helpers shared with the viewer
   core/     git helpers, validator, collector, Markdown/Mermaid/HTML export, instructions, adapters
-  cli/      the awt command
+  cli/      the rosetta command
   mcp/      MCP server wrapping core
   viewer/   FAST Element web components + Cytoscape.js + elkjs, built with Vite
   vscode/   the VS Code / Cursor extension
@@ -116,8 +116,10 @@ To try the extension, open this repo in VS Code or Cursor, run `pnpm build`, the
 
 ```sh
 pnpm package
-code --install-extension packages/vscode/architectural-walkthrough.vsix      # or: cursor --install-extension …
+code --install-extension packages/vscode/rosetta-code.vsix      # or: cursor --install-extension …
 ```
+
+Installing the extension also ships the `rosetta` CLI: it is put on the integrated terminal PATH, and in Cursor it is registered as an MCP server. You do not need a separate npm install for the editor workflow.
 
 ## Publishing
 

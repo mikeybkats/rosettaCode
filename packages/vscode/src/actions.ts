@@ -53,15 +53,24 @@ export class EditorActions {
     return editor;
   }
 
-  /** What one commit changed in one file. */
+  /**
+   * What one commit changed in one file. `lines` are positions in the file after the commit,
+   * so the diff opens with the range the card describes selected on the new side.
+   */
   async openCommitDiff(root: vscode.Uri, action: Omit<Action<'openCommitDiff'>, 'type'>, column = vscode.ViewColumn.Beside): Promise<void> {
     const file = vscode.Uri.joinPath(this.repository(root).rootUri, action.file);
+    const options: vscode.TextDocumentShowOptions = { viewColumn: column, preview: true };
+    if (action.lines) {
+      const start = Math.max(0, action.lines[0] - 1);
+      const end = Math.max(start, action.lines[1] - 1);
+      options.selection = new vscode.Range(start, 0, end, Number.MAX_SAFE_INTEGER);
+    }
     await vscode.commands.executeCommand(
       'vscode.diff',
       this.git.toGitUri(file, `${action.commit}^`),
       this.git.toGitUri(file, action.commit),
       `${action.file} (${shortSha(action.commit)})`,
-      { viewColumn: column, preview: true },
+      options,
     );
   }
 

@@ -1,7 +1,12 @@
 import { FASTElement, css, html, observable, repeat, when } from '@microsoft/fast-element';
-import { formatRef, shortSha, type BodyCard, type Card, type CodeRef, type Priority } from '@awt/schema';
+import { descriptionParts, formatRef, shortSha, type BodyCard, type Card, type CodeRef, type Priority } from '@awt/schema';
 import type { Host } from '../host.js';
 import { BACK_COMPAT_LABEL, baseStyles, emit } from './shared.js';
+
+function citeTitle(card: AwtCard, n: number): string {
+  const ref = card.card?.refs[n - 1];
+  return ref ? `Show what ${shortSha(ref.commit)} changed in ${formatRef(ref.file, ref.lines)}` : '';
+}
 
 /**
  * `<awt-card>`: one strategy or change card in full. Fixed fields, always in the same order:
@@ -17,6 +22,28 @@ export class AwtCard extends FASTElement {
   declare canPrev: boolean;
   declare canNext: boolean;
   declare hostApi: Host | null;
+
+  /** Prose, with each citation kept on the same line as the word it follows. */
+  get pieces(): Piece[] {
+    const parts = descriptionParts(this.card?.description ?? '');
+    const pieces: Piece[] = [];
+    for (let i = 0; i < parts.length; i++) {
+      const part = parts[i]!;
+      const next = parts[i + 1];
+      if (part.type === 'text' && next?.type === 'cite') {
+        const match = /^(.*?)(\S+)$/s.exec(part.text);
+        if (match?.[2]) {
+          if (match[1]) pieces.push({ type: 'text', text: match[1] });
+          pieces.push({ type: 'claim', word: match[2], n: next.n });
+          i += 1;
+          continue;
+        }
+      }
+      if (part.type === 'text') pieces.push(part);
+      else pieces.push({ type: 'claim', word: '', n: part.n });
+    }
+    return pieces;
+  }
 
   get fitRows() {
     const labels = new Map((this.priorities ?? []).map((p) => [p.id, p.label]));
@@ -40,8 +67,20 @@ export class AwtCard extends FASTElement {
     emit(this, 'awt-action', { type: 'openRef', file: ref.file, commit: ref.commit, ...(ref.lines ? { lines: ref.lines } : {}), ...(ref.role === 'removed' ? { removed: true } : {}) });
   }
 
+  openCiteNumber(n: number) {
+    const ref = this.card?.refs[n - 1];
+    if (ref) this.openDiff(ref);
+  }
+
+  /** The change this ref describes: the commit's diff of the file, with the cited lines selected. */
   openDiff(ref: CodeRef) {
-    emit(this, 'awt-action', { type: 'openCommitDiff', file: ref.file, commit: ref.commit });
+    emit(this, 'awt-action', {
+      type: 'openCommitDiff',
+      file: ref.file,
+      commit: ref.commit,
+      // Removed lines exist only on the old side of the diff; selecting them on the new side misses.
+      ...(ref.lines && ref.role !== 'removed' ? { lines: ref.lines } : {}),
+    });
   }
 
   go(id: string) {
@@ -64,6 +103,7 @@ for (const name of ['card', 'cards', 'priorities', 'sectionTitle', 'sectionProbl
   observable(AwtCard.prototype, name);
 }
 
+type Piece = { type: 'text'; text: string } | { type: 'claim'; word: string; n: number };
 type Tradeoff = BodyCard['tradeoffs'][number];
 type Api = BodyCard['systemic']['api'][number];
 type FitRow = AwtCard['fitRows'][number];
@@ -89,7 +129,32 @@ AwtCard.define({
           </p>
         </header>
 
-        <p class="description">${(x) => x.card!.description}</p>
+        <p class="description">
+          ${repeat(
+            (x) => x.pieces,
+            html<Piece, AwtCard>`
+              ${when(
+                (p) => p.type === 'text',
+                html<Piece>`${(p) => (p.type === 'text' ? p.text : '')}`,
+              )}
+              ${when(
+                (p) => p.type === 'claim',
+                html<Piece, AwtCard>`<span class="claim"
+                  >${(p) => (p.type === 'claim' ? p.word : '')}<sup
+                    ><button
+                      class="cite"
+                      aria-label="Code supporting this claim, ${(p) => (p.type === 'claim' ? p.n : '')}"
+                      title="${(p, c) => (p.type === 'claim' ? citeTitle(c.parent, p.n) : '')}"
+                      @click="${(p, c) => p.type === 'claim' && c.parent.openCiteNumber(p.n)}"
+                    >
+                      ${(p) => (p.type === 'claim' ? p.n : '')}
+                    </button></sup
+                  ></span
+                >`,
+              )}
+            `,
+          )}
+        </p>
 
         <section aria-label="Trade-offs">
           <h2>Trade-offs</h2>
@@ -167,25 +232,26 @@ AwtCard.define({
             ${repeat(
               (x) => x.card!.refs,
               html<CodeRef, AwtCard>`<li>
+                <span class="cite-n" aria-hidden="true">${(_r, c) => c.index + 1}</span>
                 <button
                   class="ref"
                   data-ref="${(r) => r.file}"
-                  ?disabled="${(_r, c) => !c.parent.can('openRef')}"
-                  title="Open ${(r) => formatRef(r.file, r.lines)} as of ${(r) => shortSha(r.commit)}"
-                  @click="${(r, c) => c.parent.openRef(r)}"
+                  ?disabled="${(_r, c) => !c.parent.can('openCommitDiff') && !c.parent.can('openRef')}"
+                  title="Show what ${(r) => shortSha(r.commit)} changed in ${(r) => formatRef(r.file, r.lines)}"
+                  @click="${(r, c) => (c.parent.can('openCommitDiff') ? c.parent.openDiff(r) : c.parent.openRef(r))}"
                 >
                   <span class="tag ${(r) => r.role}">${(r) => r.role}</span>
                   ${when((r) => r.label, html<CodeRef>`<span class="ref-label">${(r) => r.label}</span>`)}
                   <code>${(r) => formatRef(r.file, r.lines)}</code>
                 </button>
                 ${when(
-                  (_r, c) => (c.parent as AwtCard).can('openCommitDiff'),
+                  (_r, c) => (c.parent as AwtCard).can('openRef'),
                   html<CodeRef, AwtCard>`<button
                     class="mini"
-                    title="What commit ${(r) => shortSha(r.commit)} changed in this file"
-                    @click="${(r, c) => c.parent.openDiff(r)}"
+                    title="Open ${(r) => formatRef(r.file, r.lines)} as of ${(r) => shortSha(r.commit)}"
+                    @click="${(r, c) => c.parent.openRef(r)}"
                   >
-                    diff <code>${(r) => shortSha(r.commit)}</code>
+                    file
                   </button>`,
                 )}
                 ${repeat(
@@ -193,6 +259,7 @@ AwtCard.define({
                   html<{ label: string; href: string }>`<a class="mini" href="${(l) => l.href}">${(l) => l.label}</a>`,
                 )}
               </li>`,
+              { positioning: true },
             )}
           </ul>
         </section>
@@ -260,6 +327,27 @@ AwtCard.define({
       .description {
         font-size: 1.08em;
         margin: 16px 0 4px;
+      }
+      .claim {
+        white-space: nowrap;
+      }
+      button.cite {
+        display: inline;
+        border: none;
+        background: transparent;
+        padding: 0 1px;
+        font-size: 0.72em;
+        font-weight: 700;
+        line-height: 1;
+        color: var(--awt-link);
+        vertical-align: baseline;
+        white-space: nowrap;
+      }
+      .cite-n {
+        font-size: 0.78em;
+        font-weight: 700;
+        color: var(--awt-muted);
+        min-width: 1.2em;
       }
       h2 {
         font-size: 0.8em;

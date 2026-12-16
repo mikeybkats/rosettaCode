@@ -1,4 +1,4 @@
-# Architectural Walkthrough: implementation plan
+# Rosetta Code: implementation plan
 
 > Hand-off plan for a coding agent. Start a new repository and build this in the milestone order below. Each milestone should end with working, tested code and a short demo note in `docs/progress.md`.
 
@@ -22,8 +22,8 @@ These come from the project owner (Michael) and are the acceptance bar.
 | R8 | **Card format** | Fixed card fields: title, description, trade-offs, systemic effect, fit rating. The introduction card has its own format (see 5.2). |
 | R9 | **Digestible** | Descriptions are 50–100 words. The validator warns outside that range. |
 | R10 | **Viewable in VS Code and Cursor** | One extension, published to both the VS Code Marketplace and Open VSX (Cursor uses Open VSX). |
-| R11 | **Works with any agent** | Nothing depends on one agent vendor. Generation goes through the `awt` CLI, one instructions file and optional adapters (section 6). |
-| R12 | **Introduction card** | The tour opens with one introduction card that tells the story before any code: the problem, the main changes and why each is needed, and what the reviewer should look out for. It links to no specific code. Its job is to make the reviewer want to read on and get them ready for the tour. |
+| R11 | **Works with any agent** | Nothing depends on one agent vendor. Generation goes through the `rosetta` CLI, one instructions file and optional adapters (section 6). |
+| R12 | **Introduction card** | The tour opens with one introduction card that tells the story before any code: the problem, then the main changes and why each is needed. It links to no specific code. Its job is to make the reviewer want to read on and get them ready for the tour. |
 
 ### Non-goals for v1
 
@@ -45,12 +45,12 @@ A survey of existing tools found nothing that covers all of the requirements. Se
 A TypeScript monorepo (pnpm workspaces).
 
 ```
-architectural-walkthrough/
+rosetta-code/
 ├─ packages/
 │  ├─ schema/        # Zod schema + generated JSON Schema + TS types for the walkthrough file
 │  ├─ core/          # git helpers, validator, Mermaid/Markdown exporter, instructions/generate.md
-│  ├─ cli/           # `awt` CLI: collect | validate | export | prompt | init | mcp
-│  ├─ mcp/           # MCP server wrapping core (collect, schema, validate, export), started by `awt mcp`
+│  ├─ cli/           # `rosetta` CLI: collect | validate | export | prompt | init | mcp
+│  ├─ mcp/           # MCP server wrapping core (collect, schema, validate, export), started by `rosetta mcp`
 │  ├─ viewer/        # FAST Element web components + Cytoscape.js + elkjs, built with Vite for the webview; also runs standalone in a browser
 │  └─ vscode/        # VS Code extension host: commands, webview panel, file watcher, editor actions
 ├─ examples/         # sample repos/branches + expected walkthroughs used in tests
@@ -63,7 +63,7 @@ architectural-walkthrough/
 git worktree (branch)                         .walkthroughs/foo.walkthrough.json
       │                                                   ▲            │
       ▼                                                   │            ▼
- awt collect ──► .walkthroughs/.cache/context.json ──► any agent ──► awt validate
+ rosetta collect ──► .walkthroughs/.cache/context.json ──► any agent ──► rosetta validate
  (commits, diff, files,                               (writes the     (schema, refs,
   symbols, stats)                                       the file)       word counts)
                                                                         │
@@ -72,7 +72,7 @@ git worktree (branch)                         .walkthroughs/foo.walkthrough.json
                                               cards ◄──► diagram ──► open file / commit diff
                                                                         │
                                                                         ▼
-                                                          awt export --mermaid (PR comment)
+                                                          rosetta export --mermaid (PR comment)
 ```
 
 ## 5. The walkthrough file
@@ -134,15 +134,12 @@ There are three kinds of card, in this order: one `intro`, one `strategy`, then 
     { "section": "scale", "what": "Every pod reads the same session store",
       "why": "So users can be routed to any pod" }
   ],
-  "reviewFocus": [                    // 1–3 things worth the reviewer's attention
-    "SessionStore.get becomes async, which breaks existing callers"
-  ],
   "links": [{ "label": "Ticket", "url": "https://…" }],
   "diagram": { "id": "components", "focus": [] }   // optional: the overview diagram, every changed node highlighted
 }
 ```
 
-The intro is written to be read in under a minute. It names the problem, then the main changes and why each is needed, then what to look out for. It must not contain code refs, line numbers or trade-off tables. Those come in the following cards.
+The intro is written to be read in under a minute. It names the problem, then the main changes and why each is needed. It must not contain code refs, line numbers or trade-off tables. Those come in the following cards.
 
 **Strategy and change cards:**
 
@@ -218,13 +215,14 @@ Diagrams are shared. A card points at a diagram and names the nodes to highlight
 - `status` drives colour: added, modified, removed (struck through), unchanged (grey context).
 - Sequence diagrams use `kind: "sequence"` with an ordered `messages` array instead of `edges` (v1 can render them with a simple custom lane layout instead of ELK).
 
-### 5.4 Validation rules (`awt validate`)
+### 5.4 Validation rules (`rosetta validate`)
 
 Errors (fail):
 - Schema mismatch.
 - `range.headSha` or any `commit` not found in the repo.
 - A `ref.file` or `node.file` that doesn't exist at that ref's commit (or at `headSha` for nodes). A line range outside the file at that commit.
-- Exactly one `intro` card, first, with no `refs`, 2–5 `changes` each naming a real section, and 1–3 `reviewFocus` items.
+- Exactly one `intro` card, first, with no `refs`, and 2–5 `changes` each naming a real section.
+- Every file the branch changed, other than `.walkthroughs/`, has its own change card whose refs name that file and no other. The description says why the file changed.
 - Exactly one `strategy` card, second.
 - Every `change` card has a `section` (a declared section id, `cross-cutting` or `verification`) and a `role`. Cards appear in section order, and within a section `key` cards come before `supporting` and `effect` cards. Every section has at least one `key` card.
 - `dependsOn` has no cycles.
@@ -238,9 +236,9 @@ Warnings:
 
 ## 6. Generation (works with any agent)
 
-Generation must not depend on one agent. All the logic that matters (collecting git context, the schema, the rules, the validator) lives in the `awt` CLI and in one plain-Markdown instructions file. Any agent that can run a shell command and write a file can produce a walkthrough: Claude Code, Cursor's agent, GitHub Copilot agent mode in VS Code, Codex, Cline, Continue and others. Thin adapters make it smoother for agents that support them, but none is required.
+Generation must not depend on one agent. All the logic that matters (collecting git context, the schema, the rules, the validator) lives in the `rosetta` CLI and in one plain-Markdown instructions file. Any agent that can run a shell command and write a file can produce a walkthrough: Claude Code, Cursor's agent, GitHub Copilot agent mode in VS Code, Codex, Cline, Continue and others. Thin adapters make it smoother for agents that support them, but none is required.
 
-### 6.1 `awt collect`
+### 6.1 `rosetta collect`
 
 Deterministic and fast. No LLM. Writes `.walkthroughs/.cache/context.json` (git-ignored):
 
@@ -253,46 +251,46 @@ Options: `--base main`, `--head HEAD`, `--worktree <path>`, `--max-diff-bytes`.
 
 ### 6.2 The instructions (single source of truth)
 
-`packages/core/instructions/generate.md` is the one copy of the generation instructions. `awt prompt` prints it, filled in with the current range, file paths and priorities, so it can be pasted into any agent's chat. Every adapter in 6.3 is built from this file, so they never drift apart.
+`packages/core/instructions/generate.md` is the one copy of the generation instructions. `rosetta prompt` prints it, filled in with the current range, file paths and priorities, so it can be pasted into any agent's chat. Every adapter in 6.3 is built from this file, so they never drift apart.
 
 The instructions tell the agent to:
 
-1. Run `awt collect`, then read the context, the commit messages, and any linked ticket or PR description the user gives.
+1. Run `rosetta collect`, then read the context, the commit messages, and any linked ticket or PR description the user gives.
 2. Read the priorities. If there are none, ask the user for them once, or proceed with `unknown` ratings.
 3. Split the problem into sub-problems (sections). Write the intro card: the problem, the main change for each section and why it's needed, and what the reviewer should watch for. Make it engaging and keep code out of it. Then write the strategy card, then the change cards, ordered by the rule in 5.2.
 4. Build one component diagram for the whole change, plus a class or sequence diagram only where a card needs it.
 5. Keep each description to 50–100 words. State trade-offs as pro/con pairs. Rate fit per priority and give a reason. Use `unknown` plus `missingInfo` instead of guessing.
-6. Run `awt validate` and fix every error. Repeat until it passes.
-7. Optionally run `awt export --markdown` for the PR description.
+6. Run `rosetta validate` and fix every error. Repeat until it passes.
+7. Optionally run `rosetta export --markdown` for the PR description.
 
 They must say that line numbers come from the commit named in each ref, not from the working tree.
 
 ### 6.3 Agent adapters
 
-`awt init --agents` writes whichever of these the user picks. All are generated from 6.2.
+`rosetta init --agents` writes whichever of these the user picks. All are generated from 6.2.
 
 | Adapter | Used by | What it is |
 |---|---|---|
-| `AGENTS.md` section | Cursor, Copilot, Codex and most others that read `AGENTS.md` | A short section pointing at `awt prompt` and the rules |
-| Agent Skill (`.agents/skills/architectural-walkthrough/SKILL.md`, plus copies where a tool expects its own folder) | Agents that support the open Agent Skills format | The instructions packaged as a skill |
+| `AGENTS.md` section | Cursor, Copilot, Codex and most others that read `AGENTS.md` | A short section pointing at `rosetta prompt` and the rules |
+| Agent Skill (`.agents/skills/rosetta-code/SKILL.md`, plus copies where a tool expects its own folder) | Agents that support the open Agent Skills format | The instructions packaged as a skill |
 | Cursor rule (`.cursor/rules/walkthrough.mdc`) | Cursor | Same instructions as a rule the agent loads on request |
 | Prompt file (`.github/prompts/walkthrough.prompt.md`) | GitHub Copilot in VS Code | Lets the user type `/walkthrough` in Copilot Chat |
-| MCP server (`awt mcp`) | Any MCP client: Cursor, VS Code agent mode, Claude Code, Codex and others | Tools `collect_context`, `get_schema`, `validate_walkthrough`, `export_markdown`, and the instructions as an MCP prompt. Useful for agents that can't run shell commands. |
+| MCP server (`rosetta mcp`) | Any MCP client: Cursor, VS Code agent mode, Claude Code, Codex and others | Tools `collect_context`, `get_schema`, `validate_walkthrough`, `export_markdown`, and the instructions as an MCP prompt. Useful for agents that can't run shell commands. |
 
 The `generator` field in the file records which agent and model wrote it, as free text.
 
 ### 6.4 Updating
 
-`awt collect --since <old headSha>` lists only the new commits. The agent updates the affected cards and bumps `range.headSha`, so diffs of the walkthrough file stay small and reviewable.
+`rosetta collect --since <old headSha>` lists only the new commits. The agent updates the affected cards and bumps `range.headSha`, so diffs of the walkthrough file stay small and reviewable.
 
 ## 7. VS Code / Cursor extension
 
 ### 7.1 Commands
 
-- `Architectural Walkthrough: Open` (pick from `.walkthroughs/*.walkthrough.json`; also a CodeLens/"Open in viewer" button on the JSON file)
-- `Architectural Walkthrough: Validate` (runs the core validator, shows results in the Problems panel)
-- `Architectural Walkthrough: Export Markdown + Mermaid`
-- `Architectural Walkthrough: Generate…` copies the `awt prompt` output to the clipboard and opens the editor's chat panel, so it works with whatever agent is in use. An optional setting, `awt.agentCommand` (for example a CLI agent's command), runs it in a terminal instead.
+- `Rosetta Code: Open` (pick from `.walkthroughs/*.walkthrough.json`; also a CodeLens/"Open in viewer" button on the JSON file)
+- `Rosetta Code: Validate` (runs the core validator, shows results in the Problems panel)
+- `Rosetta Code: Export Markdown + Mermaid`
+- `Rosetta Code: Generate…` copies the `rosetta prompt` output to the clipboard and opens the editor's chat panel, so it works with whatever agent is in use. An optional setting, `rosetta.agentCommand` (for example a CLI agent's command), runs it in a terminal instead.
 
 ### 7.2 Webview layout
 
@@ -316,7 +314,7 @@ Use the built-in `vscode.git` extension API (`extensions.getExtension('vscode.gi
 
 ### 7.4 Standalone viewer
 
-The `viewer` package also builds to one self-contained HTML file (`awt export --html`). Outside VS Code, links fall back to GitHub/GitLab permalinks at the commit, or `vscode://file/…` / `cursor://file/…` deep links. This covers viewing in a plain browser.
+The `viewer` package also builds to one self-contained HTML file (`rosetta export --html`). Outside VS Code, links fall back to GitHub/GitLab permalinks at the commit, or `vscode://file/…` / `cursor://file/…` deep links. This covers viewing in a plain browser.
 
 ### 7.5 Diagram rendering
 
@@ -329,13 +327,13 @@ The `viewer` package also builds to one self-contained HTML file (`awt export --
 
 ## 8. Export
 
-`awt export --markdown` writes a Markdown file. It opens with the introduction card, then a table of contents grouped by section, each card's fields, refs as GitHub permalinks, and each diagram as Mermaid (`flowchart` for component/dataflow, `classDiagram`, `sequenceDiagram`). Node links in the Mermaid use `click` with permalinks (GitHub renders them). It's meant to be pasted into the PR description. Check the output with `mermaid.parse()` in tests.
+`rosetta export --markdown` writes a Markdown file. It opens with the introduction card, then a table of contents grouped by section, each card's fields, refs as GitHub permalinks, and each diagram as Mermaid (`flowchart` for component/dataflow, `classDiagram`, `sequenceDiagram`). Node links in the Mermaid use `click` with permalinks (GitHub renders them). It's meant to be pasted into the PR description. Check the output with `mermaid.parse()` in tests.
 
 ## 9. Milestones
 
-1. **Schema + validator + CLI skeleton.** Zod schema, JSON Schema export, `awt validate` with every rule in 5.4, unit tests with fixture repos made by a script.
-2. **`awt collect`.** Git context collection with size caps; tests against fixture repos with known commit ranges.
-3. **Instructions + adapters v1.** `generate.md`, `awt prompt`, `awt init --agents` and the MCP server. One hand-checked example walkthrough on a real repo in `examples/`, generated with at least two different agents (for example Cursor and Copilot). Both must reach a passing `awt validate`.
+1. **Schema + validator + CLI skeleton.** Zod schema, JSON Schema export, `rosetta validate` with every rule in 5.4, unit tests with fixture repos made by a script.
+2. **`rosetta collect`.** Git context collection with size caps; tests against fixture repos with known commit ranges.
+3. **Instructions + adapters v1.** `generate.md`, `rosetta prompt`, `rosetta init --agents` and the MCP server. One hand-checked example walkthrough on a real repo in `examples/`, generated with at least two different agents (for example Cursor and Copilot). Both must reach a passing `rosetta validate`.
 4. **Viewer (standalone).** FAST Element components plus Cytoscape.js rendering cards and diagrams from a file, with card ↔ node highlighting, built with Vite. Playwright screenshot tests on the example.
 5. **VS Code extension.** Webview panel, file watcher (reload on save), editor actions from 7.3, Problems-panel validation. Test with `@vscode/test-electron`. Check by hand in Cursor.
 6. **Export.** Markdown + Mermaid, and standalone HTML.

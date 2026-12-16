@@ -8,7 +8,7 @@ import type { EditorActions } from './actions.js';
 /** One webview panel per walkthrough file. Reloads when the file is saved or the branch moves. */
 export class WalkthroughPanel {
   private static readonly open = new Map<string, WalkthroughPanel>();
-  static readonly viewType = 'awt.walkthrough';
+  static readonly viewType = 'rosetta.walkthrough';
 
   static show(context: vscode.ExtensionContext, file: vscode.Uri, actions: EditorActions): WalkthroughPanel {
     const existing = this.open.get(file.toString());
@@ -75,7 +75,7 @@ export class WalkthroughPanel {
       const parsed = Walkthrough.safeParse(JSON.parse(text));
       if (!parsed.success) {
         const first = parsed.error.issues[0];
-        await post({ type: 'error', message: `${basename(this.file.fsPath)} is not a valid walkthrough: ${first?.path.join('.')}: ${first?.message}. Run "Architectural Walkthrough: Validate" for the full list.` });
+        await post({ type: 'error', message: `${basename(this.file.fsPath)} is not a valid walkthrough: ${first?.path.join('.')}: ${first?.message}. Run "Rosetta Code: Validate" for the full list.` });
         return;
       }
       const walkthrough = parsed.data;
@@ -117,7 +117,7 @@ export class WalkthroughPanel {
           return;
       }
     } catch (error) {
-      void vscode.window.showErrorMessage(`Architectural Walkthrough: ${(error as Error).message}`);
+      void vscode.window.showErrorMessage(`Rosetta Code: ${(error as Error).message}`);
     }
   }
 
@@ -142,7 +142,7 @@ export class WalkthroughPanel {
     <meta http-equiv="Content-Security-Policy" content="${csp}" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <link rel="stylesheet" href="${style}" />
-    <title>Architectural walkthrough</title>
+    <title>Rosetta Code</title>
   </head>
   <body>
     <awt-app></awt-app>

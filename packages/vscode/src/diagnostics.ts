@@ -51,7 +51,7 @@ export async function validateDocument(document: vscode.TextDocument, collection
         issue.message,
         issue.severity === 'error' ? vscode.DiagnosticSeverity.Error : vscode.DiagnosticSeverity.Warning,
       );
-      diagnostic.source = 'awt';
+      diagnostic.source = 'rosetta';
       diagnostic.code = issue.rule;
       return diagnostic;
     }),

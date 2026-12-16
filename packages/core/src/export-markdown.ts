@@ -1,6 +1,8 @@
 import {
   commitUrl,
+  descriptionParts,
   formatRef,
+  changedFileCount,
   groupBySection,
   permalink,
   shortSha,
@@ -22,22 +24,38 @@ export interface MarkdownOptions {
 const cell = (text: string) => text.replace(/\|/g, '\\|').replace(/\r?\n/g, ' ');
 const RATING: Record<string, string> = { good: '🟢 good', mixed: '🟡 mixed', poor: '🔴 poor', unknown: '⚪ unknown' };
 
-function refLine(ref: CodeRef, repoUrl: string | null | undefined): string {
+function refUrl(ref: CodeRef, repoUrl: string | null | undefined): string | null {
+  if (!repoUrl) return null;
+  // Removed files don't exist at the commit that removed them, so link to the commit instead.
+  return ref.role === 'removed' ? commitUrl(repoUrl, ref.commit) : permalink(repoUrl, ref.commit, ref.file, ref.lines);
+}
+
+function refLine(ref: CodeRef, repoUrl: string | null | undefined, n: number): string {
   const where = `\`${formatRef(ref.file, ref.lines)}\` @ \`${shortSha(ref.commit)}\``;
   const name = ref.label ? `**${ref.label}** — ` : '';
-  // Removed files don't exist at the commit that removed them, so link to the commit instead.
-  const url = !repoUrl ? null : ref.role === 'removed' ? commitUrl(repoUrl, ref.commit) : permalink(repoUrl, ref.commit, ref.file, ref.lines);
-  return `- ${name}${url ? `[${where}](${url})` : where} _(${ref.role})_`;
+  const url = refUrl(ref, repoUrl);
+  return `${n}. ${name}${url ? `[${where}](${url})` : where} _(${ref.role})_`;
+}
+
+/** Turns `[n]` markers into superscript links to the ref they cite. */
+function citedDescription(card: BodyCard, repoUrl: string | null | undefined): string {
+  return descriptionParts(card.description)
+    .map((part) => {
+      if (part.type === 'text') return part.text;
+      const ref = card.refs[part.n - 1];
+      const url = ref ? refUrl(ref, repoUrl) : null;
+      return url ? `<sup>[[${part.n}]](${url})</sup>` : `<sup>[${part.n}]</sup>`;
+    })
+    .join('');
 }
 
 function introSection(w: Walkthrough, intro: IntroCard): string[] {
   const titles = new Map(w.sections.map((s) => [s.id, s.title]));
-  const out = [`## ${intro.title}`, '', intro.problem, '', '**What changes, and why**', ''];
+  const files = changedFileCount(w);
+  const out = [`## ${intro.title}`, '', files === 1 ? '1 file changed.' : `${files} files changed.`, '', intro.problem, '', '**What changes, and why**', ''];
   for (const change of intro.changes) {
     out.push(`- **${change.what}** — ${change.why} _(${titles.get(change.section) ?? change.section})_`);
   }
-  out.push('', '**Review focus**', '');
-  for (const item of intro.reviewFocus) out.push(`- ${item}`);
   if (intro.links.length > 0) {
     out.push('', intro.links.map((l) => `[${l.label}](${l.url})`).join(' · '));
   }
@@ -52,7 +70,7 @@ function cardSection(w: Walkthrough, card: BodyCard, number: number, options: Ma
     '',
     `\`${badge}\` · fit: ${RATING[card.fit.rating]} · back-compat: \`${card.systemic.backCompat}\``,
     '',
-    card.description,
+    citedDescription(card, options.repoUrl),
     '',
     '| Pro | Con |',
     '| --- | --- |',
@@ -72,7 +90,7 @@ function cardSection(w: Walkthrough, card: BodyCard, number: number, options: Ma
     }
   }
   if (card.fit.missingInfo.length > 0) out.push('', `**Missing information:** ${card.fit.missingInfo.join('; ')}`);
-  out.push('', '**Code**', '', ...card.refs.map((ref) => refLine(ref, options.repoUrl)));
+  out.push('', '**Code**', '', ...card.refs.map((ref, index) => refLine(ref, options.repoUrl, index + 1)));
   const footer: string[] = [];
   if (card.diagram) {
     const diagram = w.diagrams.find((d) => d.id === card.diagram!.id);

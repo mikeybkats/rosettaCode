@@ -37,11 +37,11 @@ const stripVersion = (text: string) => text.replace(/^<!-- instructions-version:
 export function genericInstructions(): string {
   return stripVersion(GENERATE_MD).replace(
     RANGE_BLOCK,
-    `## This run\n\nRun \`awt prompt\` to see the branch, the commit range, the output path and the priorities for this run. Set \`generator.instructionsVersion\` to \`${INSTRUCTIONS_VERSION}\`.\n`,
+    `## This run\n\nDo not wait for a pasted prompt. Run \`rosetta collect\` (or the \`collect_context\` MCP tool) to learn the branch, range and priorities; they land in \`.walkthroughs/.cache/context.json\`. Write the walkthrough to \`.walkthroughs/<slug>.walkthrough.json\` (slug from the branch name). Set \`generator.instructionsVersion\` to \`${INSTRUCTIONS_VERSION}\`.\n`,
   );
 }
 
-/** The instructions filled in for one branch: what `awt prompt` prints. */
+/** The instructions filled in for one branch: what `rosetta prompt` prints. */
 export function renderPrompt(range: PromptRange): string {
   const values: Record<string, string> = {
     repoRoot: range.repoRoot,

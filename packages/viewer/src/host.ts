@@ -115,7 +115,7 @@ function browserHost(): Host {
       // Dev server and bare template: load ?file=<url of a walkthrough.json>.
       const file = new URLSearchParams(location.search).get('file');
       if (!file) {
-        onError('No walkthrough to show. Create this page with "awt export --html <file>", or open the template with ?file=<url of a .walkthrough.json>.');
+        onError('No walkthrough to show. Create this page with "rosetta export --html <file>", or open the template with ?file=<url of a .walkthrough.json>.');
         return;
       }
       fetch(file)

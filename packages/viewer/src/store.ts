@@ -51,7 +51,7 @@ export class Store extends EventTarget {
     const parsed = Walkthrough.safeParse(data.walkthrough);
     if (!parsed.success) {
       const first = parsed.error.issues[0];
-      this.fail(`This file is not a valid walkthrough: ${first?.path.join('.')}: ${first?.message}. Run "awt validate" for the full list.`);
+      this.fail(`This file is not a valid walkthrough: ${first?.path.join('.')}: ${first?.message}. Run "rosetta validate" for the full list.`);
       return;
     }
     this.data = { ...data, walkthrough: parsed.data };

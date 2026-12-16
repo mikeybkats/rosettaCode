@@ -50,7 +50,8 @@ test.describe('introduction', () => {
     await expect(page.getByRole('heading', { level: 1, name: 'Sessions now survive restarts and work on any pod' })).toBeVisible();
     await expect(page.getByText('What changes, and why')).toBeVisible();
     await expect(page.getByText('Sessions move from process memory to Redis')).toBeVisible();
-    await expect(page.getByText('The service now refuses to start without a Redis URL')).toBeVisible();
+    await expect(page.getByText('11 files changed')).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Look out for' })).toHaveCount(0);
     const intro = page.locator('awt-intro article');
     await expect(intro.getByRole('heading', { name: 'Priorities' })).toBeVisible();
     await expect(intro.getByText('Backward compatibility')).toBeVisible();
@@ -82,8 +83,8 @@ test.describe('cards', () => {
     }
     await expect(card.getByRole('columnheader', { name: 'Pro' })).toBeVisible();
     await expect(card.getByRole('rowheader', { name: 'Backward compatibility' })).toBeVisible();
-    await expect(card.getByText('Missing information')).toBeVisible();
-    await expect(card.getByText('p99 latency of a session check against the production Redis')).toBeVisible();
+    await expect(card.getByRole('button', { name: 'Code supporting this claim, 1' })).toBeVisible();
+    await expect(card.getByText('Missing information')).toHaveCount(0);
     const header = card.locator('header');
     await expect(header.locator('awt-fit-badge')).toContainText('fit: mixed');
     await expect(header.locator('.tag')).toHaveText(['breaking']);
@@ -124,7 +125,7 @@ test.describe('cards', () => {
     await expectActive(page, 'redis-client');
     await expect(page.locator('awt-card')).toContainText('Solves: Sessions are lost on restart');
     await showNodeView(page);
-    await expectFocus(page, 'redis redis-client redis-connect');
+    await expectFocus(page, 'redis redis-client');
   });
 
   test('j / k and the arrow keys step through the cards', async ({ page }) => {
@@ -146,7 +147,7 @@ test.describe('cards', () => {
     await open(page);
     await startTour(page);
     const order = () => page.locator('awt-card-list button.card').evaluateAll((cards) => cards.map((c) => c.getAttribute('data-card')));
-    expect(await order()).toEqual(['intro', 'strategy', 'redis-store', 'redis-client', 'async-callers', 'shared-store', 'drop-sticky', 'config-rollout', 'tests']);
+    expect(await order()).toEqual(['intro', 'strategy', 'redis-store', 'redis-client', 'redis-connect', 'memory-store', 'async-callers', 'login', 'shared-store', 'drop-sticky', 'config-rollout', 'readme', 'tests']);
 
     await page.getByRole('button', { name: 'Dependency order' }).click();
     await expect(page.locator('awt-card-list').getByRole('heading', { name: 'Foundations first' })).toBeVisible();
@@ -160,15 +161,20 @@ test.describe('cards', () => {
     await expectActive(page, sorted[2]!);
   });
 
-  test('refs open the file at the commit; "diff" opens the commit', async ({ page }) => {
+  test('a ref opens the commit diff; "file" opens the file at those lines', async ({ page }) => {
     await open(page);
     await startTour(page);
     await page.keyboard.press('j'); // redis-store
     const card = page.locator('awt-card');
     await expect(card.getByRole('heading', { level: 1, name: /RedisSessionStore keeps each session/ })).toBeVisible();
+    await card.getByRole('button', { name: 'Code supporting this claim, 1' }).first().click();
     await card.getByRole('button', { name: /RedisSessionStore.*src\/session\/store\.ts:18-40/ }).click();
-    await card.getByRole('button', { name: /^diff e11d4c0/ }).first().click();
-    expect(await opened(page)).toEqual([`${REPO_URL}/blob/e11d4c0/src/session/store.ts#L18-L40`, `${REPO_URL}/commit/e11d4c0`]);
+    await card.getByRole('button', { name: 'file', exact: true }).first().click();
+    expect(await opened(page)).toEqual([
+      `${REPO_URL}/commit/e11d4c0`,
+      `${REPO_URL}/commit/e11d4c0`,
+      `${REPO_URL}/blob/e11d4c0/src/session/store.ts#L18-L40`,
+    ]);
     await expect(card.getByRole('link', { name: 'Cursor' }).first()).toHaveAttribute('href', 'cursor://file/work/session-service/src/session/store.ts:18');
   });
 });

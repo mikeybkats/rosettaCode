@@ -66,7 +66,8 @@ describe('Markdown export', () => {
     expect(intro).toBeGreaterThan(0);
     expect(intro).toBeLessThan(contents);
     expect(markdown.slice(intro, contents)).not.toMatch(/blob\/|\.ts/);
-    expect(markdown).toContain('**Review focus**');
+    expect(markdown.slice(intro, contents)).not.toContain('**Review focus**');
+    expect(markdown.slice(intro, contents)).toContain('11 files changed.');
   });
 
   it('has a table of contents grouped by section, in reading order', () => {
@@ -84,7 +85,8 @@ describe('Markdown export', () => {
     expect(markdown).toContain('**Systemic effect.**');
     expect(markdown).toContain('`requireSession`: returns Promise<Session> instead of Session **(breaking)**');
     expect(markdown).toContain('| Backward compatibility | 🔴 poor |');
-    expect(markdown).toContain('**Missing information:**');
+    expect(markdown).toContain('<sup>[[1]](https://github.com/acme/session-service/blob/e11d4c0/src/session/store.ts#L9-L14)</sup>');
+    expect(markdown).not.toContain('**Missing information:**');
   });
 
   it('links refs to permalinks at the commit they name', () => {
@@ -125,10 +127,10 @@ describe('instructions', () => {
   it('embeds generate.md unchanged (single source of truth)', () => {
     const source = readFileSync(join(process.cwd(), 'packages/core/instructions/generate.md'), 'utf8');
     expect(GENERATE_MD).toBe(source);
-    expect(INSTRUCTIONS_VERSION).toBe('0.1.1');
+    expect(INSTRUCTIONS_VERSION).toBe('0.1.5');
   });
 
-  it('fills in the range for awt prompt', () => {
+  it('fills in the range for rosetta prompt', () => {
     const prompt = renderPrompt({
       repoRoot: '/repo',
       base: 'main',
@@ -153,6 +155,7 @@ describe('instructions', () => {
   it('has a generic form with no placeholders for the adapters', () => {
     const generic = genericInstructions();
     expect(generic).not.toMatch(/\{\{\w+\}\}|range:(start|end)/);
-    expect(generic).toContain('Run `awt prompt`');
+    expect(generic).toContain('Do not wait for a pasted prompt');
+    expect(generic).toContain('rosetta collect');
   });
 });

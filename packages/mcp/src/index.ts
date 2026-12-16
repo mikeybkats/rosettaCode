@@ -30,7 +30,7 @@ const text = (value: string, isError = false) => ({ content: [{ type: 'text' as 
 export function createServer(options: ServerOptions = {}): McpServer {
   const cwd = options.cwd ?? process.cwd();
   const resolve = (path: string) => (isAbsolute(path) ? path : join(cwd, path));
-  const server = new McpServer({ name: 'architectural-walkthrough', version: INSTRUCTIONS_VERSION });
+  const server = new McpServer({ name: 'rosetta', version: INSTRUCTIONS_VERSION });
 
   const guard = async (run: () => Promise<string>) => {
     try {
@@ -130,7 +130,7 @@ export function createServer(options: ServerOptions = {}): McpServer {
   return server;
 }
 
-/** Starts the server on stdio: what `awt mcp` runs. */
+/** Starts the server on stdio: what `rosetta mcp` runs. */
 export async function startStdioServer(options: ServerOptions = {}): Promise<void> {
   const server = createServer(options);
   await server.connect(new StdioServerTransport());

@@ -10,6 +10,7 @@ import {
   permalink,
   slugify,
   walkthroughJsonSchema,
+  descriptionParts,
   wordCount,
 } from '@awt/schema';
 import { example } from '../../../test-support/fixture.ts';
@@ -43,14 +44,23 @@ describe('helpers', () => {
   it('counts words', () => {
     expect(wordCount('  one two\nthree  ')).toBe(3);
     expect(wordCount('')).toBe(0);
+    expect(wordCount('Sessions expire themselves[1]. Callers await the store[2].')).toBe(7);
+    expect(wordCount('again[1]')).toBe(1);
+    expect(descriptionParts('Promises[1], then Redis[2].')).toEqual([
+      { type: 'text', text: 'Promises' },
+      { type: 'cite', n: 1 },
+      { type: 'text', text: ', then Redis' },
+      { type: 'cite', n: 2 },
+      { type: 'text', text: '.' },
+    ]);
   });
 
   it('groups cards under their sections in reading order', () => {
     expect(groupBySection(w).map((g) => [g.id, g.cards.map((c) => c.id)])).toEqual([
       ['overview', ['intro', 'strategy']],
-      ['persist', ['redis-store', 'redis-client', 'async-callers']],
+      ['persist', ['redis-store', 'redis-client', 'redis-connect', 'memory-store', 'async-callers', 'login']],
       ['scale', ['shared-store', 'drop-sticky']],
-      ['cross-cutting', ['config-rollout']],
+      ['cross-cutting', ['config-rollout', 'readme']],
       ['verification', ['tests']],
     ]);
   });
@@ -59,6 +69,7 @@ describe('helpers', () => {
     const order = dependencyOrder(w.cards).map((c) => c.id);
     expect(order.slice(0, 2)).toEqual(['intro', 'strategy']);
     const before = (a: string, b: string) => expect(order.indexOf(a)).toBeLessThan(order.indexOf(b));
+    before('redis-connect', 'redis-client');
     before('redis-client', 'redis-store');
     before('redis-store', 'async-callers');
     before('config-rollout', 'shared-store');

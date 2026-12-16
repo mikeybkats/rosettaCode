@@ -1,5 +1,5 @@
 import { FASTElement, css, html, observable, when } from '@microsoft/fast-element';
-import { shortSha, type BodyCard, type Card, type Diagram, type IntroCard, type Priority, type Range, type SectionGroup } from '@awt/schema';
+import { changedFileCount, shortSha, type BodyCard, type Card, type Diagram, type IntroCard, type Priority, type Range, type SectionGroup } from '@awt/schema';
 import { createHost, type Host } from '../host.js';
 import { Store, type Order, type Layout, type Persisted } from '../store.js';
 import { baseStyles, type AwtEvents } from './shared.js';
@@ -32,6 +32,7 @@ export class AwtApp extends FASTElement {
   declare layouts: Record<string, Layout>;
   declare canOpen: boolean;
   declare canDiff: boolean;
+  declare filesChanged: number;
   /** When true, the card pane shows the diagram instead of the write-up. */
   declare showDiagram: boolean;
 
@@ -95,6 +96,7 @@ export class AwtApp extends FASTElement {
     this.priorities = store.priorities;
     this.groups = store.groups;
     this.cards = cards;
+    this.filesChanged = changedFileCount(w);
     this.sectionTitles = Object.fromEntries(w.sections.map((s) => [s.id, s.title]));
     this.sectionTitle = section?.title ?? '';
     this.sectionProblem = section?.problem ?? '';
@@ -150,7 +152,7 @@ export class AwtApp extends FASTElement {
   }
 }
 for (const name of [
-  'heading', 'range', 'rangeText', 'stale', 'error', 'loaded', 'groups', 'cards', 'active', 'order', 'priorities', 'sectionTitles',
+  'heading', 'range', 'rangeText', 'stale', 'error', 'loaded', 'groups', 'cards', 'active', 'order', 'priorities', 'sectionTitles', 'filesChanged',
   'sectionTitle', 'sectionProblem', 'position', 'canPrev', 'canNext', 'diagram', 'focusIds', 'layouts', 'canOpen', 'canDiff', 'showDiagram',
 ]) {
   observable(AwtApp.prototype, name);
@@ -197,6 +199,7 @@ AwtApp.define({
               :range="${(x) => x.range}"
               :layouts="${(x) => x.layouts}"
               :cardCount="${(x) => x.cards.length}"
+              :filesChanged="${(x) => x.filesChanged}"
             ></awt-intro>`,
             html<AwtApp>`<div class="body">
               <aside class="list">

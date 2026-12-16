@@ -6,8 +6,8 @@ import { baseStyles, emit } from './shared.js';
 type Change = IntroCard['changes'][number] & { sectionTitle: string };
 
 /**
- * `<awt-intro>`: the first thing a reviewer sees. The story before any code: the problem, the main
- * changes and why each is needed, and what to look out for. Full width, with the overview diagram.
+ * `<awt-intro>`: the first thing a reviewer sees. The story before any code: the problem, then the
+ * main changes and why each is needed. Full width, with the overview diagram.
  */
 export class AwtIntro extends FASTElement {
   declare card: IntroCard | null;
@@ -17,6 +17,7 @@ export class AwtIntro extends FASTElement {
   declare range: Range | null;
   declare layouts: Record<string, Layout>;
   declare cardCount: number;
+  declare filesChanged: number;
 
   get changes(): Change[] {
     return (this.card?.changes ?? []).map((c) => ({ ...c, sectionTitle: this.sectionTitles?.[c.section] ?? c.section }));
@@ -26,7 +27,7 @@ export class AwtIntro extends FASTElement {
     emit(this, 'awt-move', { delta: 1 });
   }
 }
-for (const name of ['card', 'sectionTitles', 'priorities', 'diagram', 'range', 'layouts', 'cardCount']) observable(AwtIntro.prototype, name);
+for (const name of ['card', 'sectionTitles', 'priorities', 'diagram', 'range', 'layouts', 'cardCount', 'filesChanged']) observable(AwtIntro.prototype, name);
 
 AwtIntro.define({
   name: 'awt-intro',
@@ -37,6 +38,7 @@ AwtIntro.define({
         <article>
           <p class="eyebrow">Introduction</p>
           <h1>${(x) => x.card!.title}</h1>
+          <p class="files">${(x) => (x.filesChanged === 1 ? '1 file changed' : `${x.filesChanged ?? 0} files changed`)}</p>
           <p class="problem">${(x) => x.card!.problem}</p>
 
           <h2>What changes, and why</h2>
@@ -50,11 +52,6 @@ AwtIntro.define({
               </li>`,
             )}
           </ol>
-
-          <h2>Look out for</h2>
-          <ul class="focus">
-            ${repeat((x) => x.card!.reviewFocus, html<string>`<li>${(item) => item}</li>`)}
-          </ul>
 
           <h2>Priorities</h2>
           ${when(
@@ -143,7 +140,12 @@ AwtIntro.define({
         font-size: 2em;
         font-weight: 650;
         line-height: 1.18;
-        margin: 6px 0 14px;
+        margin: 6px 0 8px;
+      }
+      .files {
+        margin: 0 0 14px;
+        font-weight: 600;
+        color: var(--awt-muted);
       }
       .problem {
         font-size: 1.12em;
@@ -193,16 +195,6 @@ AwtIntro.define({
       .why {
         display: block;
         margin-bottom: 4px;
-      }
-      .focus {
-        margin: 0;
-        padding-left: 20px;
-      }
-      .focus li {
-        margin: 3px 0;
-      }
-      .focus li::marker {
-        color: var(--awt-modified);
       }
       .priorities {
         list-style: none;

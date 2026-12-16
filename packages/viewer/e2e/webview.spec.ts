@@ -34,7 +34,7 @@ test.describe('inside a VS Code webview', () => {
     await expect(page.locator('awt-diagram')).toHaveCount(0);
 
     await card.getByRole('button', { name: /RedisSessionStore.*src\/session\/store\.ts:18-40/ }).click();
-    await card.getByRole('button', { name: /^diff e11d4c0/ }).first().click();
+    await card.getByRole('button', { name: 'file', exact: true }).first().click();
     // Editor deep links are for browsers; inside the editor the extension opens files itself.
     await expect(card.getByRole('link', { name: 'Cursor' })).toHaveCount(0);
 
@@ -42,9 +42,9 @@ test.describe('inside a VS Code webview', () => {
     await card.getByRole('button', { name: /stickyCookie \(deleted\)/ }).click();
 
     expect((await posted(page)).slice(1)).toEqual([
+      { type: 'openCommitDiff', file: 'src/session/store.ts', commit: 'e11d4c0', lines: [18, 40] },
       { type: 'openRef', file: 'src/session/store.ts', commit: 'e11d4c0', lines: [18, 40] },
-      { type: 'openCommitDiff', file: 'src/session/store.ts', commit: 'e11d4c0' },
-      { type: 'openRef', file: 'src/session/sticky.ts', commit: 'f34b9d8', lines: [1, 10], removed: true },
+      { type: 'openCommitDiff', file: 'src/session/sticky.ts', commit: 'f34b9d8' },
     ]);
 
     // Position and cached layouts are kept in webview state, so re-opening the tab restores them.

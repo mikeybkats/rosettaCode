@@ -1,6 +1,6 @@
 // Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
 
-exports[`awt collect > matches the snapshot for the redis-sessions fixture 1`] = `
+exports[`rosetta collect > matches the snapshot for the redis-sessions fixture 1`] = `
 {
   "collectedAt": "<now>",
   "commits": [

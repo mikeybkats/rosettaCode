@@ -14,6 +14,15 @@ const withTests = process.argv.includes('--tests');
 const common = { bundle: true, platform: 'node', format: 'cjs', target: 'node20', sourcemap: true, logLevel: 'warning', mainFields: ['module', 'main'] };
 
 await build({ ...common, entryPoints: [join(here, 'src/extension.ts')], outfile: join(here, 'dist/extension.js'), external: ['vscode'], minify: !withTests });
+await build({
+  ...common,
+  entryPoints: [join(here, 'src/cli.ts')],
+  outfile: join(here, 'dist/cli.js'),
+  minify: !withTests,
+  banner: { js: 'var import_meta_url = require("url").pathToFileURL(__filename).href;' },
+  define: { 'import.meta.url': 'import_meta_url' },
+});
+cpSync(require.resolve('@awt/viewer/standalone.html'), join(here, 'dist/standalone.html'));
 
 const media = join(here, 'media');
 rmSync(media, { recursive: true, force: true });
