@@ -1,6 +1,6 @@
 # Rosetta Code
 
-Inspired by CodeTour. Review git diffs as an **rosseta code tour**.
+Inspired by CodeTour. Review git diffs as a **rosseta code tour**. I wanted to create a visual way to read large code changes from agents to more quickly and better understand the changes.
 
 Use coding agent (Cursor, Copilot, Claude Code, Codex, …) to make a tour. Rosetta Code reads the commits on a branch and writes a **walkthrough file** that is checked into the repo.
 
