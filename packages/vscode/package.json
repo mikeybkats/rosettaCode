@@ -3,8 +3,8 @@
   "displayName": "Rosetta Code",
   "description": "Review a branch as an architectural walkthrough: problem-first cards beside an interactive diagram, with every claim linked to the code.",
   "version": "0.1.0",
-  "publisher": "rosetta-code",
-  "private": true,
+  "publisher": "gnome-instruments",
+  "license": "MIT",
   "engines": {
     "vscode": "^1.90.0"
   },
@@ -104,8 +104,8 @@
     "typecheck": "tsc --noEmit",
     "pretest": "node esbuild.mjs --tests",
     "test": "node dist/test/run.js",
-    "package": "node esbuild.mjs && vsce package --no-dependencies --skip-license --out rosetta-code.vsix",
-    "publish:vsce": "vsce publish --no-dependencies --skip-license --packagePath rosetta-code.vsix",
+    "package": "node esbuild.mjs && vsce package --no-dependencies --out rosetta-code.vsix",
+    "publish:vsce": "vsce publish --no-dependencies --packagePath rosetta-code.vsix",
     "publish:ovsx": "ovsx publish rosetta-code.vsix"
   },
   "devDependencies": {

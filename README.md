@@ -1,18 +1,18 @@
 # Rosetta Code
 
-Inspired by CodeTour. Review git diffs as an **rosseta code tour**.
+Inspired by CodeTour. Review git diffs as a **rosseta code tour**. I wanted to create a visual way to read large code changes from agents to more quickly and better understand the changes.
 
-Use coding agent (Cursor, Copilot, Claude Code, Codex, …) to make a tour. Rosetta Code reads the commits on a branch and writes a **walkthrough file** that is checked into the repo.
+How it works: Use your coding agent (Cursor, Copilot, Claude Code, Codex, …) to make a tour. Rosetta Code reads the commits on a branch and writes a **walkthrough file** that is checked into the repo.
 
-The Rosetta Code Extension provides the UI for the code tour inside vs code or cursor.
+The Rosetta Code Extension provides the UI for the code tour inside vs code or cursor. Here it is inside cursor:
 
-![The introduction card with the overview diagram](docs/images/intro.png)
+![The introduction card with the overview diagram in cursor](docs/images/intro.png)
 
 Tours are organised into slides/cards with short high level desciptions descriptions. Tours focus on the problem that the diff addresses and references specific code examples as it goes.
 
-Each card has the same fields: a 50–100 word description, trade-offs, systemic effect, a fit rating against priorities you define, and refs to real code.
+Each card has the same fields: a 50–100 word description, trade-offs, systemic effect, a fit rating against priorities you define, and refs to real code. 
 
-![A card in the dark theme, with its focus nodes highlighted in the diagram](docs/images/card-dark.png)
+![Screen inside cursor. A card in the dark theme, with its focus nodes highlighted in the diagram](docs/images/card-dark.png)
 
 ## The walkthrough file
 
@@ -56,7 +56,11 @@ Installing the extension also ships the `rosetta` CLI: it is put on the integrat
 
 ## Publishing
 
-The extension is published to both the VS Code Marketplace and Open VSX (which Cursor uses). Before the first release, set your own `publisher` in `packages/vscode/package.json` and choose a licence.
+The extension is published to both the VS Code Marketplace and Open VSX (which Cursor uses). A push to `main` runs CI and then publishes the version in `packages/vscode/package.json`, unless that version is already on the registry. Bump the version before a new release.
+
+Repository secrets:
+- `VSCE_PAT`: a Visual Studio Marketplace personal access token with Marketplace Manage scope
+- `OVSX_PAT`: an Open VSX access token
 
 ```sh
 pnpm package

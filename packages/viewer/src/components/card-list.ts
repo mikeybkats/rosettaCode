@@ -1,11 +1,12 @@
 import { FASTElement, css, html, observable, repeat, when } from '@microsoft/fast-element';
-import type { Card, SectionGroup } from '@awt/schema';
+import { italicParts, type Card, type ItalicPart, type SectionGroup } from '@awt/schema';
 import type { Order } from '../store.js';
 import { baseStyles, emit } from './shared.js';
 
 interface Row {
-  heading?: { title: string; problem?: string };
+  heading?: { title: string; titleParts: ItalicPart[]; problem?: string };
   card?: Card;
+  titleParts?: ItalicPart[];
   number: number;
   active: boolean;
 }
@@ -20,10 +21,15 @@ export class AwtCardList extends FASTElement {
     const rows: Row[] = [];
     let number = 0;
     for (const group of this.groups ?? []) {
-      rows.push({ heading: { title: group.title, ...(group.problem ? { problem: group.problem } : {}) }, number: 0, active: false });
+      rows.push({
+        heading: { title: group.title, titleParts: italicParts(group.title), ...(group.problem ? { problem: group.problem } : {}) },
+        number: 0,
+        active: false,
+      });
       for (const card of group.cards) {
         rows.push({
           card,
+          titleParts: italicParts(card.title),
           number: card.kind === 'intro' ? 0 : ++number,
           active: card.id === this.activeId,
         });
@@ -76,7 +82,12 @@ AwtCardList.define({
         (x) => x.rows,
         html<Row, AwtCardList>`${when(
           (row) => row.heading,
-          html<Row>`<h2 class="section" title="${(row) => row.heading?.problem ?? ''}">${(row) => row.heading?.title}</h2>`,
+          html<Row>`<h2 class="section" title="${(row) => row.heading?.problem ?? ''}">
+            ${repeat(
+              (row) => row.heading?.titleParts ?? [],
+              html<ItalicPart>`${when((p) => p.type === 'text', html<ItalicPart>`${(p) => p.text}`)}${when((p) => p.type === 'em', html<ItalicPart>`<em>${(p) => p.text}</em>`)}`,
+            )}
+          </h2>`,
           html<Row, AwtCardList>`<button
             class="card ${(row) => (row.active ? 'active' : '')}"
             aria-current="${(row) => (row.active ? 'step' : 'false')}"
@@ -84,7 +95,12 @@ AwtCardList.define({
             @click="${(row, c) => c.parent.pick(row.card!.id)}"
           >
             <span class="number">${(row) => (row.number > 0 ? row.number : '★')}</span>
-            <span class="title">${(row) => row.card!.title}</span>
+            <span class="title">
+              ${repeat(
+                (row) => row.titleParts ?? [],
+                html<ItalicPart>`${when((p) => p.type === 'text', html<ItalicPart>`${(p) => p.text}`)}${when((p) => p.type === 'em', html<ItalicPart>`<em>${(p) => p.text}</em>`)}`,
+              )}
+            </span>
           </button>`,
         )}`,
       )}

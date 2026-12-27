@@ -37,3 +37,60 @@ jobs:
         with:
           name: rosetta-code-vsix
           path: packages/vscode/rosetta-code.vsix
+
+  publish:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: check
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: corepack enable
+      - run: pnpm install --frozen-lockfile
+      - uses: actions/download-artifact@v4
+        with:
+          name: rosetta-code-vsix
+          path: packages/vscode
+
+      - name: Read extension identity
+        id: ext
+        run: |
+          node -e '
+            const pkg = require("./packages/vscode/package.json");
+            const fs = require("fs");
+            fs.appendFileSync(process.env.GITHUB_OUTPUT, `id=${pkg.publisher}.${pkg.name}\n`);
+            fs.appendFileSync(process.env.GITHUB_OUTPUT, `version=${pkg.version}\n`);
+          '
+
+      - name: Publish to the VS Code Marketplace
+        env:
+          VSCE_PAT: ${{ secrets.VSCE_PAT }}
+        run: |
+          if [ -z "$VSCE_PAT" ]; then
+            echo "VSCE_PAT is not set. Add a Marketplace personal access token as the VSCE_PAT repository secret."
+            exit 1
+          fi
+          published=$(pnpm --filter rosetta-code exec vsce show "${{ steps.ext.outputs.id }}" 2>/dev/null | awk '/^Version:/ { print $2; exit }' || true)
+          if [ "$published" = "${{ steps.ext.outputs.version }}" ]; then
+            echo "${{ steps.ext.outputs.id }} ${{ steps.ext.outputs.version }} is already on the VS Code Marketplace."
+          else
+            pnpm publish:vsce
+          fi
+
+      - name: Publish to Open VSX
+        env:
+          OVSX_PAT: ${{ secrets.OVSX_PAT }}
+        run: |
+          if [ -z "$OVSX_PAT" ]; then
+            echo "OVSX_PAT is not set. Add an Open VSX access token as the OVSX_PAT repository secret."
+            exit 1
+          fi
+          published=$(curl -fsS "https://open-vsx.org/api/${{ steps.ext.outputs.id }}" | node -e 'let s="";process.stdin.on("data",d=>s+=d);process.stdin.on("end",()=>{try{process.stdout.write(JSON.parse(s).version||"")}catch{}})' || true)
+          if [ "$published" = "${{ steps.ext.outputs.version }}" ]; then
+            echo "${{ steps.ext.outputs.id }} ${{ steps.ext.outputs.version }} is already on Open VSX."
+          else
+            pnpm publish:ovsx
+          fi
+

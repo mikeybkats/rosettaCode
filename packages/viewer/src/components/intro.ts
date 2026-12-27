@@ -1,7 +1,8 @@
 import { FASTElement, css, html, observable, repeat, when } from '@microsoft/fast-element';
-import type { Diagram, IntroCard, Priority, Range } from '@awt/schema';
+import { findGlossaryTerm, italicParts, prosePieces, termsUsedIn, type Diagram, type GlossaryTerm, type IntroCard, type Priority, type ProsePiece, type Range } from '@awt/schema';
 import type { Layout } from '../store.js';
-import { baseStyles, emit } from './shared.js';
+import { baseStyles, emit, termAnchor } from './shared.js';
+import './term.js';
 
 type Change = IntroCard['changes'][number] & { sectionTitle: string };
 
@@ -18,16 +19,43 @@ export class AwtIntro extends FASTElement {
   declare layouts: Record<string, Layout>;
   declare cardCount: number;
   declare filesChanged: number;
+  declare glossary: GlossaryTerm[];
 
   get changes(): Change[] {
     return (this.card?.changes ?? []).map((c) => ({ ...c, sectionTitle: this.sectionTitles?.[c.section] ?? c.section }));
+  }
+
+  get titleParts() {
+    return italicParts(this.card?.title ?? '');
+  }
+
+  get problemParts(): ProsePiece[] {
+    return prosePieces(this.card?.problem ?? '');
+  }
+
+  get usedTerms(): GlossaryTerm[] {
+    const card = this.card;
+    if (!card) return [];
+    return termsUsedIn([card.title, card.problem, ...card.changes.flatMap((c) => [c.what, c.why])], this.glossary ?? []);
+  }
+
+  definitionFor(term: string): string {
+    return findGlossaryTerm(this.glossary ?? [], term)?.definition ?? '';
+  }
+
+  namedParts(text: string) {
+    return italicParts(text).map((part) => (part.type === 'em' ? { ...part, definition: this.definitionFor(part.text) } : part));
+  }
+
+  showTerm(term: string) {
+    this.shadowRoot?.getElementById(termAnchor(term))?.scrollIntoView({ block: 'nearest' });
   }
 
   start() {
     emit(this, 'awt-move', { delta: 1 });
   }
 }
-for (const name of ['card', 'sectionTitles', 'priorities', 'diagram', 'range', 'layouts', 'cardCount', 'filesChanged']) observable(AwtIntro.prototype, name);
+for (const name of ['card', 'sectionTitles', 'priorities', 'diagram', 'range', 'layouts', 'cardCount', 'filesChanged', 'glossary']) observable(AwtIntro.prototype, name);
 
 AwtIntro.define({
   name: 'awt-intro',
@@ -35,19 +63,55 @@ AwtIntro.define({
     (x) => x.card,
     html<AwtIntro>`
       <div class="page">
-        <article>
+        <article @awt-term="${(x, c) => x.showTerm((c.event as CustomEvent<{ term: string }>).detail.term)}">
           <p class="eyebrow">Introduction</p>
-          <h1>${(x) => x.card!.title}</h1>
+          <h1>
+            ${repeat(
+              (x) => x.titleParts,
+              html`${when((p) => p.type === 'text', html`${(p) => p.text}`)}${when(
+                (p) => p.type === 'em',
+                html`<awt-term :term="${(p) => p.text}" :definition="${(p, c) => c.parent.definitionFor(p.text)}"></awt-term>`,
+              )}`,
+            )}
+          </h1>
           <p class="files">${(x) => (x.filesChanged === 1 ? '1 file changed' : `${x.filesChanged ?? 0} files changed`)}</p>
-          <p class="problem">${(x) => x.card!.problem}</p>
+          <p class="problem">
+            ${repeat(
+              (x) => x.problemParts,
+              html<ProsePiece>`
+                ${when((p) => p.type === 'text', html<ProsePiece>`${(p) => (p.type === 'text' ? p.text : '')}`)}
+                ${when(
+                  (p) => p.type === 'em',
+                  html<ProsePiece, AwtIntro>`<awt-term :term="${(p) => (p.type === 'em' ? p.text : '')}" :definition="${(p, c) => (p.type === 'em' ? c.parent.definitionFor(p.text) : '')}"></awt-term>`,
+                )}
+                ${when((p) => p.type === 'break', html`<br />`)}
+              `,
+            )}
+          </p>
 
           <h2>What changes, and why</h2>
           <ol class="changes">
             ${repeat(
               (x) => x.changes,
-              html<Change>`<li>
-                <strong>${(c) => c.what}</strong>
-                <span class="why">${(c) => c.why}</span>
+              html<Change, AwtIntro>`<li>
+                <strong>
+                  ${repeat(
+                    (c, x) => x.parent.namedParts(c.what),
+                    html`${when((p) => p.type === 'text', html`${(p) => p.text}`)}${when(
+                (p) => p.type === 'em',
+                html`<awt-term :term="${(p) => p.text}" :definition="${(p) => p.definition ?? ''}"></awt-term>`,
+              )}`,
+                  )}
+                </strong>
+                <span class="why">
+                  ${repeat(
+                    (c, x) => x.parent.namedParts(c.why),
+                    html`${when((p) => p.type === 'text', html`${(p) => p.text}`)}${when(
+                (p) => p.type === 'em',
+                html`<awt-term :term="${(p) => p.text}" :definition="${(p) => p.definition ?? ''}"></awt-term>`,
+              )}`,
+                  )}
+                </span>
                 <span class="tag" title="The sub-problem this solves">${(c) => c.sectionTitle}</span>
               </li>`,
             )}
@@ -79,6 +143,22 @@ AwtIntro.define({
                 html<{ label: string; url: string }>`<a href="${(l) => l.url}" target="_blank" rel="noopener">${(l) => l.label} ↗</a>`,
               )}
             </p>`,
+          )}
+
+          ${when(
+            (x) => x.usedTerms.length > 0,
+            html<AwtIntro>`<section class="terms" aria-label="Terms">
+              <h2>Terms</h2>
+              <dl>
+                ${repeat(
+                  (x) => x.usedTerms,
+                  html<GlossaryTerm>`<div id="${(t) => termAnchor(t.term)}">
+                    <dt>${(t) => t.term}</dt>
+                    <dd>${(t) => t.definition}</dd>
+                  </div>`,
+                )}
+              </dl>
+            </section>`,
           )}
 
           <p class="start">

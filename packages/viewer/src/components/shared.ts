@@ -1,6 +1,12 @@
 import { css } from '@microsoft/fast-element';
+import { slugify } from '@awt/schema';
 import type { HostAction } from '../host.js';
 import type { Layout, Order } from '../store.js';
+
+/** Id of the definition block for an italic code-object name. */
+export function termAnchor(term: string): string {
+  return `term-${slugify(term)}`;
+}
 
 /** Components talk to the app through these DOM events. All bubble and cross shadow roots. */
 export interface AwtEvents {
@@ -11,6 +17,7 @@ export interface AwtEvents {
   'awt-node': { diagramId: string; nodeId: string };
   'awt-node-view': { show: boolean };
   'awt-layout': { key: string; layout: Layout };
+  'awt-term': { term: string };
 }
 
 export function emit<K extends keyof AwtEvents>(from: HTMLElement, name: K, detail: AwtEvents[K]) {
@@ -64,6 +71,39 @@ export const baseStyles = css`
   }
   a {
     color: var(--awt-link);
+  }
+  button.term {
+    display: inline;
+    border: none;
+    background: transparent;
+    padding: 0;
+    font: inherit;
+    font-style: italic;
+    color: inherit;
+    cursor: help;
+    text-decoration: underline dotted;
+    text-underline-offset: 2px;
+  }
+  button.term:hover:not(:disabled) {
+    background: transparent;
+    color: var(--awt-link);
+  }
+  .terms {
+    margin-top: 22px;
+  }
+  .terms dl {
+    margin: 0;
+  }
+  .terms dl > div {
+    margin: 0 0 10px;
+  }
+  .terms dt {
+    font-style: italic;
+    font-weight: 600;
+  }
+  .terms dd {
+    margin: 2px 0 0;
+    color: var(--awt-muted);
   }
   code,
   .mono {

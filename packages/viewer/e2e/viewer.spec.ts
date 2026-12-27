@@ -1,17 +1,29 @@
 import { pathToFileURL } from 'node:url';
 import { expect, test, type Page } from '@playwright/test';
-import { PAGE, REPO_URL } from './global-setup.ts';
-
-const HEAD = '9b3808b9d4d86818a6f44592809eb69c8f3f96a0';
+import { PAGE } from './global-setup.ts';
 
 async function open(page: Page) {
-  // Record window.open instead of opening tabs, so link targets can be asserted.
+  // Record editor deep links. The walkthrough page itself must not navigate or open a tab.
   await page.addInitScript(() => {
     (window as unknown as { opened: string[] }).opened = [];
     window.open = (url) => {
-      (window as unknown as { opened: string[] }).opened.push(String(url));
+      (window as unknown as { opened: string[] }).opened.push(`window.open:${String(url)}`);
       return null;
     };
+    const watch = () => {
+      new MutationObserver((records) => {
+        for (const record of records) {
+          for (const node of record.addedNodes) {
+            if (node instanceof HTMLIFrameElement) {
+              const src = node.getAttribute('src');
+              if (src) (window as unknown as { opened: string[] }).opened.push(src);
+            }
+          }
+        }
+      }).observe(document.documentElement, { childList: true, subtree: true });
+    };
+    if (document.documentElement) watch();
+    else document.addEventListener('DOMContentLoaded', watch);
   });
   await page.goto(pathToFileURL(PAGE).href);
   await expect(page.locator('awt-diagram[data-ready]')).toBeVisible();
@@ -161,7 +173,7 @@ test.describe('cards', () => {
     await expectActive(page, sorted[2]!);
   });
 
-  test('a ref opens the commit diff; "file" opens the file at those lines', async ({ page }) => {
+  test('a ref opens the local file in the editor at those lines', async ({ page }) => {
     await open(page);
     await startTour(page);
     await page.keyboard.press('j'); // redis-store
@@ -170,11 +182,8 @@ test.describe('cards', () => {
     await card.getByRole('button', { name: 'Code supporting this claim, 1' }).first().click();
     await card.getByRole('button', { name: /RedisSessionStore.*src\/session\/store\.ts:18-40/ }).click();
     await card.getByRole('button', { name: 'file', exact: true }).first().click();
-    expect(await opened(page)).toEqual([
-      `${REPO_URL}/commit/e11d4c0`,
-      `${REPO_URL}/commit/e11d4c0`,
-      `${REPO_URL}/blob/e11d4c0/src/session/store.ts#L18-L40`,
-    ]);
+    const file = 'vscode://file/work/session-service/src/session/store.ts:18';
+    expect(await opened(page)).toEqual([file, file, file]);
     await expect(card.getByRole('link', { name: 'Cursor' }).first()).toHaveAttribute('href', 'cursor://file/work/session-service/src/session/store.ts:18');
   });
 });
@@ -193,10 +202,11 @@ test.describe('diagram', () => {
     await details.getByRole('button', { name: '8f0e67e' }).click();
     await details.getByRole('button', { name: 'branch diff' }).click();
     expect(await opened(page)).toEqual([
-      `${REPO_URL}/blob/${HEAD}/src/config.ts#L9-L19`,
-      `${REPO_URL}/commit/8f0e67e`,
-      expect.stringContaining(`${REPO_URL}/compare/985f146`),
+      'vscode://file/work/session-service/src/config.ts:9',
+      'vscode://file/work/session-service/src/config.ts',
+      'vscode://file/work/session-service/src/config.ts',
     ]);
+    await expect(page).toHaveURL(pathToFileURL(PAGE).href);
   });
 
   test('the tour stays on the component diagram and moves focus with the card', async ({ page }) => {

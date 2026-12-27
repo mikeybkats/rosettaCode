@@ -2,6 +2,7 @@
   "name": "rosetta",
   "private": true,
   "version": "0.1.0",
+  "license": "MIT",
   "description": "Rosetta Code writes architectural walkthroughs of a branch: a checked-in walkthrough file, the rosetta CLI, and a VS Code / Cursor viewer.",
   "type": "module",
   "packageManager": "pnpm@12.29.0",

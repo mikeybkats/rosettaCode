@@ -44,6 +44,22 @@ describe('the example walkthrough', () => {
   });
 });
 
+describe('glossary', () => {
+  it('warns when an italic code name has no definition', async () => {
+    const result = await expectWarning('glossary-missing', (w) => {
+      card(w, 'intro').problem = 'The *session store* should survive a restart.';
+    });
+    expect(result.ok).toBe(true);
+  });
+
+  it('accepts an italic code name that the glossary defines', async () => {
+    const w = example();
+    w.glossary = [{ term: 'session store', definition: 'The map that holds signed-in sessions for this process.' }];
+    card(w, 'intro').problem = 'The *session store* should survive a restart.';
+    expect((await validate(w)).issues.filter((i) => i.rule === 'glossary-missing')).toEqual([]);
+  });
+});
+
 describe('schema', () => {
   it('rejects a file that does not match the schema, with the path of the problem', async () => {
     const result = await expectError('schema', (w) => (card(w, 'redis-store').fit.rating = 'excellent'), false);

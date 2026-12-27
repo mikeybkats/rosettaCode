@@ -136,6 +136,12 @@ export function walkthroughToMarkdown(w: Walkthrough, options: MarkdownOptions =
     out.push('');
   }
 
+  if (w.glossary.length > 0) {
+    out.push('## Terms', '');
+    for (const entry of w.glossary) out.push(`- *${entry.term}*: ${entry.definition}`);
+    out.push('');
+  }
+
   for (const group of groups) {
     const cards = group.cards.filter((c): c is BodyCard => c.kind !== 'intro');
     if (cards.length === 0) continue;

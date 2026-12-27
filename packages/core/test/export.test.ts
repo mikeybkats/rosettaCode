@@ -127,7 +127,7 @@ describe('instructions', () => {
   it('embeds generate.md unchanged (single source of truth)', () => {
     const source = readFileSync(join(process.cwd(), 'packages/core/instructions/generate.md'), 'utf8');
     expect(GENERATE_MD).toBe(source);
-    expect(INSTRUCTIONS_VERSION).toBe('0.1.5');
+    expect(INSTRUCTIONS_VERSION).toBe('0.1.9');
   });
 
   it('fills in the range for rosetta prompt', () => {

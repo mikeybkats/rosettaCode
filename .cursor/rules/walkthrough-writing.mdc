@@ -1,0 +1,28 @@
+---
+description: Write walkthrough problems and descriptions in plain language a reviewer can parse
+alwaysApply: true
+---
+
+# Walkthrough writing
+
+When writing or revising an intro `problem`, a section `problem`, or a card `description`, follow `packages/core/instructions/generate.md` (Writing). The reviewer did not write the branch.
+
+- Name the object's intent, then what should happen and what should not. Do not hide expected behaviour behind "is" or "is supposed to".
+- Name the action, the failure, and the cause. Replace metaphor ("fell through", "leaked", "drifted") with the command or gesture, what the system did, and why that was wrong.
+- Use a verb that names the operation: store, write, read, delete, rename. "Stays", "keeps", "remains", "holds" and "lives" leave the reader guessing. "Membership stays a path list" should become "The *order manifest* stores manuscript membership as a list of source paths."
+- Wrap a code object's name in single asterisks so it renders in italics: `*order manifest*`, `*RedisSessionStore*`. Leave ordinary nouns in roman type. Put a citation after the closing asterisk: `*order manifest*[1]`.
+- Define every italic name in the walkthrough `glossary`: `{ "term": "order manifest", "definition": "The file that lists a manuscript's source paths and their order." }`. The viewer shows that definition on hover and at the bottom of the card.
+- When several distinct failures share a cause, open with one or two sentences on the general problem, then one `- ` bullet per failure. Do not stack those failures in one paragraph.
+- Aim for 50–100 words. If a readable summary plus bullets needs a few more words, keep the list.
+
+Bad:
+
+> A manuscript is an ordered list of the writer's files, and the view is supposed to concatenate those files rather than keep a second copy. Delete on a manuscript row still fell through to a disk action, and the project menu had no command that removed only the link.
+
+Good:
+
+> Manuscripts are alternate views of the writer's files. They should change when the source files change. They should not change the source, and they should not store copies of the original.
+>
+> Overall, create, read, update and delete treated manuscripts and project files as the same kind of object. They need different treatment:
+>
+> - Deleting a manuscript failed because the system interpreted it as a disk action. The project menu had no command that removed only the manuscript link.
