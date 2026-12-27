@@ -10,7 +10,13 @@ import {
   permalink,
   slugify,
   walkthroughJsonSchema,
+  citingSentences,
   descriptionParts,
+  fileCitations,
+  italicParts,
+  italicTerms,
+  prosePieces,
+  termsUsedIn,
   wordCount,
 } from '@awt/schema';
 import { example } from '../../../test-support/fixture.ts';
@@ -46,6 +52,25 @@ describe('helpers', () => {
     expect(wordCount('')).toBe(0);
     expect(wordCount('Sessions expire themselves[1]. Callers await the store[2].')).toBe(7);
     expect(wordCount('again[1]')).toBe(1);
+    expect(wordCount('The *order manifest* stores paths')).toBe(5);
+    expect(italicParts('The *order manifest* stores paths')).toEqual([
+      { type: 'text', text: 'The ' },
+      { type: 'em', text: 'order manifest' },
+      { type: 'text', text: ' stores paths' },
+    ]);
+    expect(italicTerms('The *order manifest* stores *source paths*')).toEqual(['order manifest', 'source paths']);
+    expect(
+      termsUsedIn(['The *order manifest* stores paths', 'Read the *Order Manifest*'], [
+        { term: 'order manifest', definition: 'The file that lists a manuscript’s source paths.' },
+      ]),
+    ).toEqual([{ term: 'order manifest', definition: 'The file that lists a manuscript’s source paths.' }]);
+    expect(prosePieces('Store paths\n\n- Read the *order manifest*')).toEqual([
+      { type: 'text', text: 'Store paths' },
+      { type: 'break' },
+      { type: 'break' },
+      { type: 'text', text: '- Read the ' },
+      { type: 'em', text: 'order manifest' },
+    ]);
     expect(descriptionParts('Promises[1], then Redis[2].')).toEqual([
       { type: 'text', text: 'Promises' },
       { type: 'cite', n: 1 },
@@ -53,6 +78,13 @@ describe('helpers', () => {
       { type: 'cite', n: 2 },
       { type: 'text', text: '.' },
     ]);
+    expect(citingSentences('Each session is stored as JSON[1]. The class implements SessionStore[2].', 1)).toEqual([
+      'Each session is stored as JSON.',
+    ]);
+    expect(citingSentences('The menu and delete handler only call those actions [5, 6, 7].', 6)).toEqual([
+      'The menu and delete handler only call those actions.',
+    ]);
+    expect(fileCitations(Walkthrough.parse(example()), 'src/session/store.ts').some((citation) => citation.cardId === 'redis-store' && citation.sentence.includes('Each session is stored as JSON'))).toBe(true);
   });
 
   it('groups cards under their sections in reading order', () => {

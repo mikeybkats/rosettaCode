@@ -4,6 +4,7 @@ import * as vscode from 'vscode';
 import { Walkthrough, normalizeRepoUrl } from '@awt/schema';
 import { CACHE_DIR, collectContext, loadDefaultPriorities, renderPrompt, walkthroughToMarkdown } from '@awt/core';
 import { EditorActions } from './actions.js';
+import { CitationView } from './citations.js';
 import { installBundledCli, registerCursorMcp } from './cli-install.js';
 import { isWalkthrough, validateDocument } from './diagnostics.js';
 import type { GitExtension } from './git-api.js';
@@ -76,6 +77,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<Extens
   if (!gitExtension) throw new Error('The built-in Git extension is disabled; Rosetta Code needs it.');
   const git = (gitExtension.isActive ? gitExtension.exports : await gitExtension.activate()).getAPI(1);
   const actions = new EditorActions(git);
+  const citations = new CitationView();
   const diagnostics = vscode.languages.createDiagnosticCollection('rosetta');
   const validateOnSave = () => vscode.workspace.getConfiguration('rosetta').get<boolean>('validateOnSave', true);
 
@@ -89,6 +91,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<Extens
   }
 
   context.subscriptions.push(
+    citations,
     diagnostics,
 
     vscode.commands.registerCommand('rosetta.open', async (arg?: vscode.Uri) => {

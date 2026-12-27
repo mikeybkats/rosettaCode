@@ -14,10 +14,10 @@ const walkthrough = vscode.Uri.joinPath(root, '.walkthroughs/redis-sessions.walk
 const gitRef = (uri: vscode.Uri) => (JSON.parse(uri.query) as { path: string; ref: string }).ref;
 const lines = (editor: vscode.TextEditor) => [editor.selection.start.line + 1, editor.selection.end.line + 1];
 
-async function until<T>(read: () => T | undefined | null | false, what: string, timeout = 15_000): Promise<T> {
+async function until<T>(read: () => T | undefined | null | false | Promise<T | undefined | null | false>, what: string, timeout = 15_000): Promise<T> {
   const started = Date.now();
   for (;;) {
-    const value = read();
+    const value = await read();
     if (value) return value;
     if (Date.now() - started > timeout) throw new Error(`Timed out waiting for ${what}`);
     await new Promise((r) => setTimeout(r, 50));
@@ -33,7 +33,7 @@ describe('Rosetta Code extension', () => {
   let api: ExtensionApi;
 
   before(async () => {
-    const extension = vscode.extensions.getExtension<ExtensionApi>('rosetta-code.rosetta-code');
+    const extension = vscode.extensions.getExtension<ExtensionApi>('gnome-instruments.rosetta-code');
     assert.ok(extension, 'extension is installed');
     await vscode.workspace.getConfiguration('rosetta').update('autoOpen', false, vscode.ConfigurationTarget.Global);
     api = await extension.activate();
@@ -98,6 +98,18 @@ describe('Rosetta Code extension', () => {
     it('clamps a line range that runs past the end of the file', async () => {
       const editor = await api.actions.openRef(root, { file: 'src/config.ts', lines: [18, 500], commit: '8f0e67e' });
       assert.deepEqual(lines(editor), [18, editor.document.lineCount]);
+    });
+  });
+
+  describe('citations', () => {
+    it('shows the sentence that cites a range above those lines', async () => {
+      const uri = vscode.Uri.joinPath(root, 'src/session/store.ts');
+      await vscode.window.showTextDocument(uri, { preview: false });
+      const cited = await until(async () => {
+        const lenses = (await vscode.commands.executeCommand<vscode.CodeLens[]>('vscode.executeCodeLensProvider', uri)) ?? [];
+        return lenses.find((lens) => lens.command?.title.includes('Each session is stored as JSON'));
+      }, 'the citing sentence above the RedisSessionStore range');
+      assert.equal(cited.range.start.line, 17);
     });
   });
 

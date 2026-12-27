@@ -44,6 +44,11 @@ export const Priority = z.object({
   description: z.string().optional(),
 });
 
+export const GlossaryTerm = z.object({
+  term: text.describe('The code object name, matching the italic span without asterisks.'),
+  definition: text.describe('One or two sentences a reviewer can read without the code.'),
+});
+
 export const PrioritiesFile = z.union([
   z.array(Priority),
   z.object({ priorities: z.array(Priority) }).transform((v) => v.priorities),
@@ -193,6 +198,7 @@ export const Walkthrough = z.object({
   generator: Generator.optional(),
   sections: z.array(Section).min(1),
   priorities: z.array(Priority).default([]),
+  glossary: z.array(GlossaryTerm).default([]).describe('Definitions for italic code-object names used in the walkthrough.'),
   diagrams: z.array(Diagram).default([]),
   cards: z.array(Card).min(3, 'a walkthrough has an intro, a strategy and at least one change card'),
 });
@@ -200,6 +206,7 @@ export const Walkthrough = z.object({
 export type Walkthrough = z.infer<typeof Walkthrough>;
 export type WalkthroughInput = z.input<typeof Walkthrough>;
 export type Priority = z.infer<typeof Priority>;
+export type GlossaryTerm = z.infer<typeof GlossaryTerm>;
 export type Section = z.infer<typeof Section>;
 export type Range = z.infer<typeof Range>;
 export type CodeRef = z.infer<typeof CodeRef>;

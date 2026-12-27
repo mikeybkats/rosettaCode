@@ -1,7 +1,8 @@
 import { FASTElement, css, html, observable, repeat, when } from '@microsoft/fast-element';
-import { descriptionParts, formatRef, shortSha, type BodyCard, type Card, type CodeRef, type Priority } from '@awt/schema';
+import { descriptionParts, findGlossaryTerm, formatRef, italicParts, prosePieces, shortSha, termsUsedIn, type BodyCard, type Card, type CodeRef, type GlossaryTerm, type Priority, type ProsePiece } from '@awt/schema';
 import type { Host } from '../host.js';
-import { BACK_COMPAT_LABEL, baseStyles, emit } from './shared.js';
+import { BACK_COMPAT_LABEL, baseStyles, emit, termAnchor } from './shared.js';
+import './term.js';
 
 function citeTitle(card: AwtCard, n: number): string {
   const ref = card.card?.refs[n - 1];
@@ -22,6 +23,7 @@ export class AwtCard extends FASTElement {
   declare canPrev: boolean;
   declare canNext: boolean;
   declare hostApi: Host | null;
+  declare glossary: GlossaryTerm[];
 
   /** Prose, with each citation kept on the same line as the word it follows. */
   get pieces(): Piece[] {
@@ -31,7 +33,8 @@ export class AwtCard extends FASTElement {
       const part = parts[i]!;
       const next = parts[i + 1];
       if (part.type === 'text' && next?.type === 'cite') {
-        const match = /^(.*?)(\S+)$/s.exec(part.text);
+        const italic = /^(.*?)(\*[^*]+\*)$/s.exec(part.text);
+        const match = italic ?? /^(.*?)(\S+)$/s.exec(part.text);
         if (match?.[2]) {
           if (match[1]) pieces.push({ type: 'text', text: match[1] });
           pieces.push({ type: 'claim', word: match[2], n: next.n });
@@ -42,7 +45,36 @@ export class AwtCard extends FASTElement {
       if (part.type === 'text') pieces.push(part);
       else pieces.push({ type: 'claim', word: '', n: part.n });
     }
-    return pieces;
+    return withItalics(withBreaks(pieces));
+  }
+
+  get titleParts() {
+    return italicParts(this.card?.title ?? '');
+  }
+
+  get summaryParts(): ProsePiece[] {
+    return prosePieces(this.card?.systemic.summary ?? '');
+  }
+
+  get usedTerms(): GlossaryTerm[] {
+    const card = this.card;
+    if (!card) return [];
+    return termsUsedIn(
+      [card.title, card.description, ...card.tradeoffs.flatMap((t) => [t.pro, t.con]), card.systemic.summary],
+      this.glossary ?? [],
+    );
+  }
+
+  definitionFor(term: string): string {
+    return findGlossaryTerm(this.glossary ?? [], term)?.definition ?? '';
+  }
+
+  namedParts(text: string) {
+    return italicParts(text).map((part) => (part.type === 'em' ? { ...part, definition: this.definitionFor(part.text) } : part));
+  }
+
+  showTerm(term: string) {
+    this.shadowRoot?.getElementById(termAnchor(term))?.scrollIntoView({ block: 'nearest' });
   }
 
   get fitRows() {
@@ -69,7 +101,13 @@ export class AwtCard extends FASTElement {
 
   openCiteNumber(n: number) {
     const ref = this.card?.refs[n - 1];
-    if (ref) this.openDiff(ref);
+    if (ref) this.openCode(ref);
+  }
+
+  /** Inside the editor, show the commit diff. In a browser, open the file itself. */
+  openCode(ref: CodeRef) {
+    if (this.hostApi?.kind === 'browser') this.openRef(ref);
+    else this.openDiff(ref);
   }
 
   /** The change this ref describes: the commit's diff of the file, with the cited lines selected. */
@@ -99,11 +137,50 @@ export class AwtCard extends FASTElement {
     this.scrollTop = 0;
   }
 }
-for (const name of ['card', 'cards', 'priorities', 'sectionTitle', 'sectionProblem', 'position', 'canPrev', 'canNext', 'hostApi']) {
+for (const name of ['card', 'cards', 'priorities', 'sectionTitle', 'sectionProblem', 'position', 'canPrev', 'canNext', 'hostApi', 'glossary']) {
   observable(AwtCard.prototype, name);
 }
 
-type Piece = { type: 'text'; text: string } | { type: 'claim'; word: string; n: number };
+type Piece = { type: 'text'; text: string } | { type: 'em'; text: string } | { type: 'claim'; word: string; n: number } | { type: 'break' };
+
+/** Turns newlines in description text into line breaks the card can render. */
+function withBreaks(pieces: Piece[]): Piece[] {
+  const out: Piece[] = [];
+  for (const piece of pieces) {
+    if (piece.type !== 'text' || !piece.text.includes('\n')) {
+      out.push(piece);
+      continue;
+    }
+    piece.text.split('\n').forEach((line, index) => {
+      if (index > 0) out.push({ type: 'break' });
+      if (line) out.push({ type: 'text', text: line });
+    });
+  }
+  return out;
+}
+
+/** Turns `*code names*` in description text into italic pieces. */
+function withItalics(pieces: Piece[]): Piece[] {
+  const out: Piece[] = [];
+  for (const piece of pieces) {
+    if (piece.type !== 'text') {
+      out.push(piece);
+      continue;
+    }
+    for (const part of italicParts(piece.text)) {
+      if (part.text) out.push(part);
+    }
+  }
+  return out;
+}
+
+function claimLabel(word: string): string {
+  return word.startsWith('*') && word.endsWith('*') ? word.slice(1, -1) : word;
+}
+
+function claimIsItalic(word: string): boolean {
+  return word.startsWith('*') && word.endsWith('*') && word.length > 2;
+}
 type Tradeoff = BodyCard['tradeoffs'][number];
 type Api = BodyCard['systemic']['api'][number];
 type FitRow = AwtCard['fitRows'][number];
@@ -113,7 +190,7 @@ AwtCard.define({
   template: html<AwtCard>`${when(
     (x) => x.card,
     html<AwtCard>`
-      <article>
+      <article @awt-term="${(x, c) => x.showTerm((c.event as CustomEvent<{ term: string }>).detail.term)}">
         <header>
           <p class="kicker">
             ${when(
@@ -122,7 +199,15 @@ AwtCard.define({
             )}
             <span class="position muted">${(x) => x.position}</span>
           </p>
-          <h1>${(x) => x.card!.title}</h1>
+          <h1>
+            ${repeat(
+              (x) => x.titleParts,
+              html`${when((p) => p.type === 'text', html`${(p) => p.text}`)}${when(
+                (p) => p.type === 'em',
+                html`<awt-term :term="${(p) => p.text}" :definition="${(p, c) => c.parent.definitionFor(p.text)}"></awt-term>`,
+              )}`,
+            )}
+          </h1>
           <p class="badges">
             <awt-fit-badge rating="${(x) => x.card!.fit.rating}" label="fit: ${(x) => x.card!.fit.rating}"></awt-fit-badge>
             <span class="tag ${(x) => x.card!.systemic.backCompat}">${(x) => BACK_COMPAT_LABEL[x.card!.systemic.backCompat]}</span>
@@ -138,9 +223,23 @@ AwtCard.define({
                 html<Piece>`${(p) => (p.type === 'text' ? p.text : '')}`,
               )}
               ${when(
+                (p) => p.type === 'em',
+                html<Piece, AwtCard>`<awt-term :term="${(p) => (p.type === 'em' ? p.text : '')}" :definition="${(p, c) => (p.type === 'em' ? c.parent.definitionFor(p.text) : '')}"></awt-term>`,
+              )}
+              ${when((p) => p.type === 'break', html`<br />`)}
+              ${when(
                 (p) => p.type === 'claim',
                 html<Piece, AwtCard>`<span class="claim"
-                  >${(p) => (p.type === 'claim' ? p.word : '')}<sup
+                  >${when(
+                    (p) => p.type === 'claim' && claimIsItalic(p.word),
+                    html<Piece, AwtCard>`<awt-term
+                      :term="${(p) => (p.type === 'claim' ? claimLabel(p.word) : '')}"
+                      :definition="${(p, c) => (p.type === 'claim' ? c.parent.definitionFor(claimLabel(p.word)) : '')}"
+                    ></awt-term>`,
+                  )}${when(
+                    (p) => p.type === 'claim' && !claimIsItalic(p.word),
+                    html<Piece>`${(p) => (p.type === 'claim' ? p.word : '')}`,
+                  )}<sup
                     ><button
                       class="cite"
                       aria-label="Code supporting this claim, ${(p) => (p.type === 'claim' ? p.n : '')}"
@@ -168,9 +267,25 @@ AwtCard.define({
             <tbody>
               ${repeat(
                 (x) => x.card!.tradeoffs,
-                html<Tradeoff>`<tr>
-                  <td>${(t) => t.pro}</td>
-                  <td>${(t) => t.con}</td>
+                html<Tradeoff, AwtCard>`<tr>
+                  <td>
+                    ${repeat(
+                      (t, c) => c.parent.namedParts(t.pro),
+                      html`${when((p) => p.type === 'text', html`${(p) => p.text}`)}${when(
+                (p) => p.type === 'em',
+                html`<awt-term :term="${(p) => p.text}" :definition="${(p) => p.definition ?? ''}"></awt-term>`,
+              )}`,
+                    )}
+                  </td>
+                  <td>
+                    ${repeat(
+                      (t, c) => c.parent.namedParts(t.con),
+                      html`${when((p) => p.type === 'text', html`${(p) => p.text}`)}${when(
+                (p) => p.type === 'em',
+                html`<awt-term :term="${(p) => p.text}" :definition="${(p) => p.definition ?? ''}"></awt-term>`,
+              )}`,
+                    )}
+                  </td>
                 </tr>`,
               )}
             </tbody>
@@ -179,7 +294,19 @@ AwtCard.define({
 
         <section aria-label="Systemic effect">
           <h2>Systemic effect</h2>
-          <p>${(x) => x.card!.systemic.summary}</p>
+          <p>
+            ${repeat(
+              (x) => x.summaryParts,
+              html<ProsePiece>`
+                ${when((p) => p.type === 'text', html<ProsePiece>`${(p) => (p.type === 'text' ? p.text : '')}`)}
+                ${when(
+                  (p) => p.type === 'em',
+                  html<ProsePiece, AwtCard>`<awt-term :term="${(p) => (p.type === 'em' ? p.text : '')}" :definition="${(p, c) => (p.type === 'em' ? c.parent.definitionFor(p.text) : '')}"></awt-term>`,
+                )}
+                ${when((p) => p.type === 'break', html`<br />`)}
+              `,
+            )}
+          </p>
           ${when(
             (x) => x.card!.systemic.api.length > 0,
             html<AwtCard>`<ul class="api">
@@ -238,7 +365,7 @@ AwtCard.define({
                   data-ref="${(r) => r.file}"
                   ?disabled="${(_r, c) => !c.parent.can('openCommitDiff') && !c.parent.can('openRef')}"
                   title="Show what ${(r) => shortSha(r.commit)} changed in ${(r) => formatRef(r.file, r.lines)}"
-                  @click="${(r, c) => (c.parent.can('openCommitDiff') ? c.parent.openDiff(r) : c.parent.openRef(r))}"
+                  @click="${(r, c) => c.parent.openCode(r)}"
                 >
                   <span class="tag ${(r) => r.role}">${(r) => r.role}</span>
                   ${when((r) => r.label, html<CodeRef>`<span class="ref-label">${(r) => r.label}</span>`)}
@@ -263,6 +390,22 @@ AwtCard.define({
             )}
           </ul>
         </section>
+
+        ${when(
+          (x) => x.usedTerms.length > 0,
+          html<AwtCard>`<section class="terms" aria-label="Terms">
+            <h2>Terms</h2>
+            <dl>
+              ${repeat(
+                (x) => x.usedTerms,
+                html<GlossaryTerm>`<div id="${(t) => termAnchor(t.term)}">
+                  <dt>${(t) => t.term}</dt>
+                  <dd>${(t) => t.definition}</dd>
+                </div>`,
+              )}
+            </dl>
+          </section>`,
+        )}
 
         ${when(
           (x) => x.builds.length > 0,

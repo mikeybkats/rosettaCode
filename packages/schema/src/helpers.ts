@@ -7,6 +7,64 @@ const citationPattern = () => /\[(\d+(?:\s*,\s*\d+)*)\]/g;
 
 export type DescriptionPart = { type: 'text'; text: string } | { type: 'cite'; n: number };
 
+const citationNumbers = (text: string): number[] => {
+  const numbers: number[] = [];
+  for (const match of text.matchAll(citationPattern())) {
+    for (const raw of match[1]!.split(',')) numbers.push(Number(raw.trim()));
+  }
+  return numbers;
+};
+
+const plainSentence = (text: string) =>
+  text
+    .replace(citationPattern(), '')
+    .replace(italicPattern(), '$1')
+    .replace(/\s+([.!?])/g, '$1')
+    .replace(/\s+/g, ' ')
+    .trim();
+
+/** The sentences in a card description that cite ref `n` (1 is the first ref), with markers removed. */
+export function citingSentences(description: string, refNumber: number): string[] {
+  return description
+    .split(/(?<=[.!?])(?:\s+|$)/)
+    .map((sentence) => sentence.trim())
+    .filter((sentence) => citationNumbers(sentence).includes(refNumber))
+    .map(plainSentence)
+    .filter(Boolean);
+}
+
+export type FileCitation = {
+  file: string;
+  lines?: [number, number];
+  sentence: string;
+  cardId: string;
+  cardTitle: string;
+  ref: number;
+};
+
+/** Every sentence in the walkthrough that cites a ref in this file. */
+export function fileCitations(walkthrough: Walkthrough, file: string): FileCitation[] {
+  const citations: FileCitation[] = [];
+  for (const card of walkthrough.cards) {
+    if (card.kind === 'intro') continue;
+    card.refs.forEach((ref, index) => {
+      if (ref.file !== file) return;
+      const sentences = citingSentences(card.description, index + 1);
+      for (const sentence of sentences.length > 0 ? sentences : [card.title]) {
+        citations.push({
+          file,
+          ...(ref.lines ? { lines: ref.lines } : {}),
+          sentence,
+          cardId: card.id,
+          cardTitle: card.title,
+          ref: index + 1,
+        });
+      }
+    });
+  }
+  return citations;
+}
+
 /** Splits a description into prose and the citation numbers embedded in it. */
 export function descriptionParts(text: string): DescriptionPart[] {
   const parts: DescriptionPart[] = [];
@@ -21,8 +79,73 @@ export function descriptionParts(text: string): DescriptionPart[] {
   return parts;
 }
 
+/** `*order manifest*` marks a name from the code. A fresh regex each call, same reason as citations. */
+const italicPattern = () => /\*([^*]+)\*/g;
+
+export type ItalicPart = { type: 'text'; text: string } | { type: 'em'; text: string };
+
+/** Splits prose on `*italic*` markers. Unmatched asterisks stay in the text. */
+export function italicParts(text: string): ItalicPart[] {
+  const parts: ItalicPart[] = [];
+  let last = 0;
+  for (const match of text.matchAll(italicPattern())) {
+    const start = match.index ?? 0;
+    if (start > last) parts.push({ type: 'text', text: text.slice(last, start) });
+    parts.push({ type: 'em', text: match[1]! });
+    last = start + match[0].length;
+  }
+  if (last < text.length || parts.length === 0) parts.push({ type: 'text', text: text.slice(last) });
+  return parts;
+}
+
+export type ProsePiece = ItalicPart | { type: 'break' };
+
+/** Italic code-object names in a string, in the order they appear. */
+export function italicTerms(text: string): string[] {
+  return italicParts(text)
+    .filter((part): part is { type: 'em'; text: string } => part.type === 'em')
+    .map((part) => part.text);
+}
+
+export function glossaryKey(term: string): string {
+  return term.trim().toLowerCase();
+}
+
+export function findGlossaryTerm(glossary: { term: string; definition: string }[], term: string) {
+  const key = glossaryKey(term);
+  return glossary.find((entry) => glossaryKey(entry.term) === key);
+}
+
+/** Glossary entries for the italic names that appear in these strings, first use first. */
+export function termsUsedIn(texts: string[], glossary: { term: string; definition: string }[]) {
+  const seen = new Set<string>();
+  const used: { term: string; definition: string }[] = [];
+  for (const text of texts) {
+    for (const term of italicTerms(text)) {
+      const key = glossaryKey(term);
+      if (seen.has(key)) continue;
+      seen.add(key);
+      const entry = findGlossaryTerm(glossary, term);
+      if (entry) used.push(entry);
+    }
+  }
+  return used;
+}
+
+/** Italics, plus a break for each newline, for fields the viewer draws as wrapped prose. */
+export function prosePieces(text: string): ProsePiece[] {
+  const pieces: ProsePiece[] = [];
+  text.split('\n').forEach((line, index) => {
+    if (index > 0) pieces.push({ type: 'break' });
+    for (const part of italicParts(line)) {
+      if (part.text) pieces.push(part);
+    }
+  });
+  return pieces;
+}
+
 export function wordCount(text: string): number {
-  const prose = text.replace(citationPattern(), '');
+  const prose = text.replace(citationPattern(), '').replace(italicPattern(), '$1');
   const words = prose.trim().match(/\S+/g);
   return words ? words.length : 0;
 }

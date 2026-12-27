@@ -1,12 +1,13 @@
-import { commitUrl, editorDeepLink, permalink, type HostMessage, type ViewerData, type ViewerMessage } from '@awt/schema';
+import { editorDeepLink, type HostMessage, type ViewerData, type ViewerMessage } from '@awt/schema';
 
 /** An action the viewer asks its host to do. `ready` is internal to the VS Code bridge. */
 export type HostAction = Exclude<ViewerMessage, { type: 'ready' }>;
 
 /**
  * Where the viewer is running. Inside VS Code / Cursor, actions are messages to the extension,
- * which opens files and diffs. In a plain browser they become links: repo permalinks when the repo
- * URL is known, otherwise editor deep links.
+ * which opens files and diffs. In a plain browser, the same clicks open the local file in the
+ * editor. The walkthrough page stays put: the browser host never opens a GitHub page or navigates
+ * away.
  */
 export interface Host {
   readonly kind: 'vscode' | 'browser';
@@ -46,37 +47,49 @@ function vscodeHost(api: VsCodeApi): Host {
   };
 }
 
+/** Cursor when the page is open in Cursor; otherwise VS Code. Both schemes are also listed on each ref. */
+function editorScheme(): 'vscode' | 'cursor' {
+  return /cursor/i.test(navigator.userAgent) ? 'cursor' : 'vscode';
+}
+
+/** Hand a custom-protocol URL to the editor without replacing or leaving the walkthrough page. */
+function openEditorLink(url: string) {
+  const frame = document.createElement('iframe');
+  frame.hidden = true;
+  frame.setAttribute('aria-hidden', 'true');
+  frame.src = url;
+  document.body.appendChild(frame);
+  window.setTimeout(() => frame.remove(), 1500);
+}
+
 function browserHost(): Host {
   let data: ViewerData | null = null;
   const storageKey = `awt:${location.pathname}`;
 
+  const localFile = (file: string, line?: number): string | null =>
+    data?.repoRoot ? editorDeepLink(editorScheme(), `${data.repoRoot}/${file}`, line) : null;
+
   const urlFor = (action: HostAction): string | null => {
-    const repoUrl = data?.repoUrl;
-    const range = data?.walkthrough.range;
     switch (action.type) {
       case 'openRef':
-        if (repoUrl) {
-          // A removed file doesn't exist at the commit that removed it; show the commit instead.
-          return action.removed ? commitUrl(repoUrl, action.commit) : permalink(repoUrl, action.commit, action.file, action.lines);
-        }
-        return data?.repoRoot ? editorDeepLink('vscode', `${data.repoRoot}/${action.file}`, action.lines?.[0]) : null;
       case 'openCommitDiff':
-      case 'openCommit':
-        return repoUrl ? commitUrl(repoUrl, action.commit) : null;
+        return localFile(action.file, action.lines?.[0]);
       case 'openRangeDiff':
-        return repoUrl && range ? `${repoUrl}/compare/${range.baseSha}...${range.headSha}` : null;
+        return localFile(action.file);
+      case 'openCommit':
+        return null;
     }
   };
 
   return {
     kind: 'browser',
     can(type) {
-      if (type === 'openRef') return Boolean(data?.repoUrl || data?.repoRoot);
-      return Boolean(data?.repoUrl);
+      if (type === 'openCommit') return false;
+      return Boolean(data?.repoRoot);
     },
     run(action) {
       const url = urlFor(action);
-      if (url) window.open(url, url.startsWith('http') ? '_blank' : '_self', 'noopener');
+      if (url) openEditorLink(url);
     },
     editorLinks(file, line) {
       if (!data?.repoRoot) return [];

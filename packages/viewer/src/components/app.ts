@@ -1,5 +1,5 @@
 import { FASTElement, css, html, observable, when } from '@microsoft/fast-element';
-import { changedFileCount, shortSha, type BodyCard, type Card, type Diagram, type IntroCard, type Priority, type Range, type SectionGroup } from '@awt/schema';
+import { changedFileCount, shortSha, type BodyCard, type Card, type Diagram, type GlossaryTerm, type IntroCard, type Priority, type Range, type SectionGroup } from '@awt/schema';
 import { createHost, type Host } from '../host.js';
 import { Store, type Order, type Layout, type Persisted } from '../store.js';
 import { baseStyles, type AwtEvents } from './shared.js';
@@ -33,6 +33,7 @@ export class AwtApp extends FASTElement {
   declare canOpen: boolean;
   declare canDiff: boolean;
   declare filesChanged: number;
+  declare glossary: GlossaryTerm[];
   /** When true, the card pane shows the diagram instead of the write-up. */
   declare showDiagram: boolean;
 
@@ -94,6 +95,7 @@ export class AwtApp extends FASTElement {
     this.stale = store.data?.stale === true;
     this.order = store.order;
     this.priorities = store.priorities;
+    this.glossary = w.glossary;
     this.groups = store.groups;
     this.cards = cards;
     this.filesChanged = changedFileCount(w);
@@ -153,7 +155,7 @@ export class AwtApp extends FASTElement {
 }
 for (const name of [
   'heading', 'range', 'rangeText', 'stale', 'error', 'loaded', 'groups', 'cards', 'active', 'order', 'priorities', 'sectionTitles', 'filesChanged',
-  'sectionTitle', 'sectionProblem', 'position', 'canPrev', 'canNext', 'diagram', 'focusIds', 'layouts', 'canOpen', 'canDiff', 'showDiagram',
+  'sectionTitle', 'sectionProblem', 'position', 'canPrev', 'canNext', 'diagram', 'focusIds', 'layouts', 'canOpen', 'canDiff', 'showDiagram', 'glossary',
 ]) {
   observable(AwtApp.prototype, name);
 }
@@ -200,6 +202,7 @@ AwtApp.define({
               :layouts="${(x) => x.layouts}"
               :cardCount="${(x) => x.cards.length}"
               :filesChanged="${(x) => x.filesChanged}"
+              :glossary="${(x) => x.glossary}"
             ></awt-intro>`,
             html<AwtApp>`<div class="body">
               <aside class="list">
@@ -231,6 +234,7 @@ AwtApp.define({
                     :canPrev="${(x) => x.canPrev}"
                     :canNext="${(x) => x.canNext}"
                     :hostApi="${(x) => x.hostApi}"
+                    :glossary="${(x) => x.glossary}"
                   ></awt-card>`,
                 )}
               </main>

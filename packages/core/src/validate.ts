@@ -9,7 +9,11 @@ import {
   sameSha,
   shortSha,
   descriptionParts,
+  findGlossaryTerm,
+  glossaryKey,
+  italicTerms,
   wordCount,
+  type Card,
   type Priority,
 } from '@awt/schema';
 import { changedFiles, countLines, fileAtCommit, parentOf, resolveCommit } from './git.js';
@@ -117,6 +121,18 @@ function checkStructure(w: Walkthrough, priorities: Priority[], report: Report) 
   for (const i of duplicates(w.cards.map((c) => c.id))) report.error('duplicate-id', ['cards', i, 'id'], `Duplicate card id "${w.cards[i]!.id}".`);
   for (const i of duplicates(w.diagrams.map((d) => d.id))) report.error('duplicate-id', ['diagrams', i, 'id'], `Duplicate diagram id "${w.diagrams[i]!.id}".`);
   for (const i of duplicates(w.priorities.map((p) => p.id))) report.error('duplicate-id', ['priorities', i, 'id'], `Duplicate priority id "${w.priorities[i]!.id}".`);
+  const glossaryKeys = w.glossary.map((entry) => glossaryKey(entry.term));
+  for (const i of duplicates(glossaryKeys)) {
+    report.error('duplicate-id', ['glossary', i, 'term'], `Duplicate glossary term "${w.glossary[i]!.term}".`);
+  }
+  const glossaryTexts = walkthroughTexts(w);
+  for (const { path, text } of glossaryTexts) {
+    for (const term of italicTerms(text)) {
+      if (!findGlossaryTerm(w.glossary, term)) {
+        report.warn('glossary-missing', path, `Italic term "${term}" has no glossary definition. Add { "term": "${term}", "definition": "…" } to "glossary".`);
+      }
+    }
+  }
 
   // Intro: exactly one, first.
   const intros = w.cards.flatMap((c, i) => (c.kind === 'intro' ? [i] : []));
@@ -385,6 +401,41 @@ export async function staleTip(root: string, branch: string, headSha: string): P
   if (!head) return tip;
   const moved = (await changedFiles(root, head, tip)).filter((f) => !f.path.startsWith(`${WALKTHROUGH_DIR}/`));
   return moved.length > 0 ? tip : null;
+}
+
+function walkthroughTexts(w: Walkthrough): { path: JsonPath; text: string }[] {
+  const texts: { path: JsonPath; text: string }[] = [{ path: ['title'], text: w.title }];
+  w.sections.forEach((section, index) => {
+    texts.push({ path: ['sections', index, 'title'], text: section.title });
+    texts.push({ path: ['sections', index, 'problem'], text: section.problem });
+  });
+  w.cards.forEach((card, index) => {
+    texts.push(...cardTexts(card, index));
+  });
+  return texts;
+}
+
+function cardTexts(card: Card, index: number): { path: JsonPath; text: string }[] {
+  const at: JsonPath = ['cards', index];
+  if (card.kind === 'intro') {
+    return [
+      { path: [...at, 'title'], text: card.title },
+      { path: [...at, 'problem'], text: card.problem },
+      ...card.changes.flatMap((change, ci) => [
+        { path: [...at, 'changes', ci, 'what'], text: change.what },
+        { path: [...at, 'changes', ci, 'why'], text: change.why },
+      ]),
+    ];
+  }
+  return [
+    { path: [...at, 'title'], text: card.title },
+    { path: [...at, 'description'], text: card.description },
+    ...card.tradeoffs.flatMap((tradeoff, ti) => [
+      { path: [...at, 'tradeoffs', ti, 'pro'], text: tradeoff.pro },
+      { path: [...at, 'tradeoffs', ti, 'con'], text: tradeoff.con },
+    ]),
+    { path: [...at, 'systemic', 'summary'], text: card.systemic.summary },
+  ];
 }
 
 export function formatIssues(result: ValidationResult, file = 'walkthrough'): string {
