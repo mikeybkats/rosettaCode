@@ -6,4 +6,5 @@
 !dist/extension.js
 !dist/cli.js
 !dist/standalone.html
+!icon.png
 !media/**
