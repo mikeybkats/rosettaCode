@@ -13,8 +13,13 @@ afterAll(() => fixture.cleanup());
 describe('rosetta collect', () => {
   it('matches the snapshot for the redis-sessions fixture', async () => {
     const context = await collectContext({ cwd: fixture.root });
-    // Only the two machine-specific fields are masked; shas and dates are deterministic.
-    expect({ ...context, collectedAt: '<now>', repoRoot: '<root>' }).toMatchSnapshot();
+    // collectedAt and repoRoot differ by machine. Git also writes UTC as either Z or +00:00.
+    expect({
+      ...context,
+      collectedAt: '<now>',
+      repoRoot: '<root>',
+      commits: context.commits.map((commit) => ({ ...commit, date: commit.date.replace(/\+00:00$/, 'Z') })),
+    }).toMatchSnapshot();
   });
 
   it('uses the merge-base, not the tip of main', async () => {

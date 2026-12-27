@@ -7,7 +7,7 @@ exports[`rosetta collect > matches the snapshot for the redis-sessions fixture 1
     {
       "author": "Ada Fixture",
       "body": "The session store will need GET, SET with a TTL and DEL. Nothing else.",
-      "date": "2026-01-05T12:00:00+00:00",
+      "date": "2026-01-05T12:00:00Z",
       "diff": {
         "bytes": 2798,
         "omitted": [],
@@ -132,7 +132,7 @@ index 0000000..9b356e5
       "author": "Ada Fixture",
       "body": "SessionStore becomes an interface. RedisSessionStore is the real one;
 MemorySessionStore keeps the old behaviour for tests and local runs.",
-      "date": "2026-01-05T13:00:00+00:00",
+      "date": "2026-01-05T13:00:00Z",
       "diff": {
         "bytes": 2853,
         "omitted": [],
@@ -251,7 +251,7 @@ index a0b2e0a..46139c8 100644
     {
       "author": "Ada Fixture",
       "body": "Breaking: requireSession and login now return promises.",
-      "date": "2026-01-05T14:00:00+00:00",
+      "date": "2026-01-05T14:00:00Z",
       "diff": {
         "bytes": 4606,
         "omitted": [],
@@ -419,7 +419,7 @@ index d4ba608..0000000
     {
       "author": "Ada Fixture",
       "body": "",
-      "date": "2026-01-05T15:00:00+00:00",
+      "date": "2026-01-05T15:00:00Z",
       "diff": {
         "bytes": 2416,
         "omitted": [],

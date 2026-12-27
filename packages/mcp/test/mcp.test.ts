@@ -52,7 +52,8 @@ describe('MCP server', () => {
     broken.cards[2].refs[0].file = 'src/nope.ts';
     const result = await call('validate_walkthrough', { content: JSON.stringify(broken) });
     expect(result.text).toContain('ref-file-missing');
-    expect(result.text).toContain('1 error');
+    expect(result.text).toContain('file-card');
+    expect(result.text).toContain('2 errors');
   });
 
   it('export_markdown returns Markdown with Mermaid', async () => {
