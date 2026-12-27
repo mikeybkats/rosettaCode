@@ -1,8 +1,8 @@
 {
   "name": "rosetta-code",
   "displayName": "Rosetta Code",
-  "description": "Review a branch as an architectural walkthrough: problem-first cards beside an interactive diagram, with every claim linked to the code.",
-  "version": "0.1.0",
+  "description": "Read a branch as a guided tour. Each card explains one change and links to the code.",
+  "version": "0.1.1",
   "publisher": "gnome-instruments",
   "license": "MIT",
   "icon": "icon.png",
