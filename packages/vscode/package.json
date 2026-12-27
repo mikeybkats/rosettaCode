@@ -105,8 +105,8 @@
     "pretest": "node esbuild.mjs --tests",
     "test": "node dist/test/run.js",
     "package": "node esbuild.mjs && vsce package --no-dependencies --out rosetta-code.vsix",
-    "publish:vsce": "vsce publish --no-dependencies --packagePath rosetta-code.vsix",
-    "publish:ovsx": "ovsx publish rosetta-code.vsix"
+    "publish:vsce": "vsce publish --no-dependencies --skip-duplicate --packagePath rosetta-code.vsix",
+    "publish:ovsx": "ovsx publish --skip-duplicate rosetta-code.vsix"
   },
   "devDependencies": {
     "@awt/cli": "workspace:*",
