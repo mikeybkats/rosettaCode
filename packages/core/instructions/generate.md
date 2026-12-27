@@ -1,4 +1,4 @@
-<!-- instructions-version: 0.1.9 -->
+<!-- instructions-version: 0.1.10 -->
 # Write an architectural walkthrough
 
 You are writing an **architectural walkthrough**: a guided tour of the changes on a git branch, for the person who will review the pull request. The tour is one JSON file checked into the repo at `.walkthroughs/<slug>.walkthrough.json`. A viewer shows it as cards beside a diagram, so every claim you make is one click away from the code that backs it.
@@ -44,10 +44,10 @@ Run `rosetta schema` (or the `get_schema` MCP tool) for the full JSON Schema. Th
   "title": "Move session storage to Redis",
   "range": { "base": "main", "baseSha": "…", "head": "feature/redis-sessions", "headSha": "…", "commits": ["…"] },
   "generatedAt": "2026-12-12T15:00:00Z",
-  "generator": { "agent": "your agent name", "model": "your model", "instructionsVersion": "0.1.9" },
+  "generator": { "agent": "your agent name", "model": "your model", "instructionsVersion": "0.1.10" },
   "sections":   [{ "id": "persist", "title": "Sessions are lost on restart", "problem": "One or two sentences." }],
   "priorities": [{ "id": "backcompat", "label": "Backward compatibility", "weight": 3, "description": "…" }],
-  "glossary":   [{ "term": "session store", "definition": "The map that holds signed-in sessions for this process." }],
+  "glossary":   [{ "term": "session store", "definition": "The map that stores signed-in sessions for this process." }],
   "diagrams":   [ /* below */ ],
   "cards":      [ /* below, in reading order */ ]
 }
@@ -61,8 +61,8 @@ The reviewer meets every title in the card list before they open a card. A title
 
 Read the title back as that person. You should be able to say what changed and why it matters. If you would have to ask what a noun is, or what the verb is in contrast to, rewrite it.
 
-- **Translate names from the branch.** Commit subjects, ticket titles, type names and task names are clues, not titles. "Pass record", "web-sharing plan" and "dictionary task" are names the author already knows. Say the ordinary thing: what the record holds, what is being shared, what the dictionary is for. When the accurate name is an internal one, put the few words that explain it in the title.
-- **The verb has to name the difference.** "Keep", "handle", "support", "update", "manage", "ensure", "stay", "remain" and "stays" leave the change implicit. "Keep pass records" can mean "go on storing them" or "stop throwing them away". "Membership stays a path list" can mean the list is stored as paths, left unchanged, or still treated as a list. Name the operation: store, write, read, delete, rename. Say what is now true, or what used to happen. If the diff shows the records used to be discarded, "Save the pass log we used to drop after each run" is a title. If they were already kept, the title says what about them is new.
+- **Translate names from the branch.** Commit subjects, ticket titles, type names and task names are clues, not titles. "Pass record", "web-sharing plan" and "dictionary task" are names the author already knows. Say the ordinary thing: what the record stores, what is being shared, what the dictionary is for. When the accurate name is an internal one, put the few words that explain it in the title.
+- **The verb has to name the difference.** "Keep", "handle", "support", "update", "manage", "ensure", "stay", "remain" and "stays" leave the change implicit. "Keep pass records" can mean "go on storing them" or "stop throwing them away". "Manuscripts stay lists of files" can mean the manuscripts are stored as lists, left unchanged, or still treated as lists. Name the operation: store, write, read, delete, rename. Say what is now true, or what used to happen. If the diff shows the records used to be discarded, "Save the pass log we used to drop after each run" is a title. If they were already stored, the title says what about them is new. "Manuscripts are stored as lists of source paths" passes.
 - **One change per title.** Joining two work items with "and" ("the web-sharing plan and the dictionary task") is two cards, or it is one outcome that covers both. "Sessions now survive restarts and work across pods" is one outcome. A list of plans and tasks is not.
 - **Words the reviewer already has.** A name from the code belongs in a title only beside the effect, as in "Sessions now survive restarts". Extra words are fine when they make the title understandable. Do not shorten a title by swapping in an internal name.
 - **Italicise a name from the code.** When a title, problem, or description names an object in the code, wrap that name in single asterisks so the viewer draws it in italics: `*order manifest*`, `*RedisSessionStore*`. The italics tell the reader this is a code object. Leave ordinary nouns in roman type. Add a glossary entry for every italic name.
@@ -79,7 +79,7 @@ The intro `problem`, each section `problem`, and every card `description` are fo
 
 - **Name the intent, then what should and should not happen.** A sentence that only says what an object "is" hides the expected behaviour. Say what the object is for, what should change when related things change, and what it should leave alone.
 - **Name the action, the failure, and the cause.** Write the command or gesture the person used, what the system did, and why that was wrong. Metaphor hides the failure. "Fell through", "leaked", "drifted" and similar figures of speech need a rewrite into the actual action.
-- **The verb has to name the operation.** "Stays", "keeps", "remains", "holds" and "lives" leave the reader guessing whether something is stored, left unchanged, or still used. If membership is written to the order manifest as source paths, say that. "Membership stays a path list" fails this. "The *order manifest* stores manuscript membership as a list of source paths" passes.
+- **The verb has to name the operation.** "Stays", "keeps", "remains", "holds" and "lives" leave the reader guessing whether something is stored, left unchanged, or still used. If membership is written to the order manifest as source paths, say that. "Manuscripts stay lists of files" fails this. "Manuscripts are stored in lists" is clearer, and "The *order manifest* stores each manuscript as a list of source paths" is the sentence that names the store, the object, and the contents. `rosetta validate` warns when these verbs appear in a title, problem, or description.
 - **Italicise a name from the code.** Wrap a code object's name in single asterisks: `*order manifest*`. The viewer and the Markdown export draw that span in italics, which cues the reader that the words name something in the code. Put a citation after the closing asterisk: `*order manifest*[1]`.
 - **Define every italic name.** Add `{ "term": "order manifest", "definition": "…" }` to the top-level `glossary`. The definition is one or two sentences a reviewer can read without the code: what the object stores or does. The viewer shows that definition on hover, and lists it at the bottom of the card. `rosetta validate` warns when an italic name has no glossary entry.
 - **One issue per bullet.** When several distinct failures share a cause, open with one or two sentences that name the general problem, then one bullet per failure. A single paragraph that stacks those failures is hard to parse. Put a blank line between the summary and the list, and start each bullet with `- `.
@@ -98,7 +98,7 @@ The rewrite that passes:
 > Overall, create, read, update and delete treated manuscripts and project files as the same kind of object. They need different treatment:
 >
 > - Deleting a manuscript failed because the system interpreted it as a disk action. The project menu had no command that removed only the manuscript link. It treated manuscript delete and file delete as the same command.
-> - An open manuscript kept the text it read when it was opened. A later edit to the title or the body stayed hidden until the writer opened that manuscript again.
+> - An open manuscript continued to show the text it read when it was opened. A later edit to the title or the body did not appear until the writer opened that manuscript again.
 > - Renaming or deleting a source file left the manuscript order pointing at a path that no longer existed.
 
 The same test applies to card descriptions. After each claim about code, still add the `[n]` citation.
@@ -214,6 +214,7 @@ When the branch has moved on, run `rosetta collect --since <the file's headSha>`
 - Every name from the code is wrapped in `*asterisks*` so it renders in italics.
 - Every italic name has a glossary definition.
 - Every problem and description passes the Writing test: intent is named with should and should not, failures name the action and the cause, verbs name the operation, and several distinct issues are a summary plus bullets.
+- No title, problem, or description uses stay, keep, remain, holds, or lives. `rosetta validate` warns on those verbs.
 - The intro contains no code and reads in under a minute.
 - Every section has a `key` card, and every card says why it is needed.
 - Every file the branch changed has its own change card saying why that file changed.

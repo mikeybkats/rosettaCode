@@ -54,7 +54,7 @@ describe('glossary', () => {
 
   it('accepts an italic code name that the glossary defines', async () => {
     const w = example();
-    w.glossary = [{ term: 'session store', definition: 'The map that holds signed-in sessions for this process.' }];
+    w.glossary = [{ term: 'session store', definition: 'The map that stores signed-in sessions for this process.' }];
     card(w, 'intro').problem = 'The *session store* should survive a restart.';
     expect((await validate(w)).issues.filter((i) => i.rule === 'glossary-missing')).toEqual([]);
   });
@@ -221,6 +221,12 @@ describe('warnings', () => {
     expectWarning('word-count', (w) => (card(w, 'intro').problem = 'Sessions get lost.')));
   it('warns when an intro what or why is over 15 words', () =>
     expectWarning('intro-brevity', (w) => (card(w, 'intro').changes[0].why = 'so '.repeat(16))));
+  it('warns when a title uses a verb that does not name the operation', async () => {
+    const result = await expectWarning('vague-verb', (w) => {
+      w.title = 'Manuscripts stay lists of files';
+    });
+    expect(result.ok).toBe(true);
+  });
   it('fails when a changed file has no card of its own', async () => {
     const result = await expectError('file-card', (w) => {
       const connect = card(w, 'redis-connect');

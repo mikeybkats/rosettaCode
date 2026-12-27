@@ -109,6 +109,19 @@ function checkWords(report: Report, path: JsonPath, what: string, text: string) 
   }
 }
 
+/** Verbs that hide whether something is stored, left unchanged, or still used. */
+const VAGUE_VERB = /\b(stay|stays|stayed|staying|keep|keeps|kept|keeping|remain|remains|remained|remaining|hold|holds|holding|lives)\b/i;
+
+function checkVagueVerbs(report: Report, path: JsonPath, text: string) {
+  const match = VAGUE_VERB.exec(text);
+  if (!match) return;
+  report.warn(
+    'vague-verb',
+    path,
+    `"${match[0]}" does not name the operation. Say what is stored, written, read, deleted, or renamed.`,
+  );
+}
+
 /** Checks that need only the file itself. */
 function checkStructure(w: Walkthrough, priorities: Priority[], report: Report) {
   const sectionIds = w.sections.map((s) => s.id);
@@ -132,7 +145,11 @@ function checkStructure(w: Walkthrough, priorities: Priority[], report: Report) 
         report.warn('glossary-missing', path, `Italic term "${term}" has no glossary definition. Add { "term": "${term}", "definition": "…" } to "glossary".`);
       }
     }
+    checkVagueVerbs(report, path, text);
   }
+  w.glossary.forEach((entry, index) => {
+    checkVagueVerbs(report, ['glossary', index, 'definition'], entry.definition);
+  });
 
   // Intro: exactly one, first.
   const intros = w.cards.flatMap((c, i) => (c.kind === 'intro' ? [i] : []));

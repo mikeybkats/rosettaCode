@@ -178,7 +178,7 @@ test.describe('cards', () => {
     await startTour(page);
     await page.keyboard.press('j'); // redis-store
     const card = page.locator('awt-card');
-    await expect(card.getByRole('heading', { level: 1, name: /RedisSessionStore keeps each session/ })).toBeVisible();
+    await expect(card.getByRole('heading', { level: 1, name: /RedisSessionStore stores each session/ })).toBeVisible();
     await card.getByRole('button', { name: 'Code supporting this claim, 1' }).first().click();
     await card.getByRole('button', { name: /RedisSessionStore.*src\/session\/store\.ts:18-40/ }).click();
     await card.getByRole('button', { name: 'file', exact: true }).first().click();

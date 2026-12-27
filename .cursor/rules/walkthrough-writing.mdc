@@ -9,7 +9,7 @@ When writing or revising an intro `problem`, a section `problem`, or a card `des
 
 - Name the object's intent, then what should happen and what should not. Do not hide expected behaviour behind "is" or "is supposed to".
 - Name the action, the failure, and the cause. Replace metaphor ("fell through", "leaked", "drifted") with the command or gesture, what the system did, and why that was wrong.
-- Use a verb that names the operation: store, write, read, delete, rename. "Stays", "keeps", "remains", "holds" and "lives" leave the reader guessing. "Membership stays a path list" should become "The *order manifest* stores manuscript membership as a list of source paths."
+- Use a verb that names the operation: store, write, read, delete, rename. "Stays", "keeps", "remains", "holds" and "lives" leave the reader guessing. "Manuscripts stay lists of files" should become "Manuscripts are stored as lists of source paths." "The *order manifest* stores each manuscript as a list of source paths" is clearer still, because it names the store.
 - Wrap a code object's name in single asterisks so it renders in italics: `*order manifest*`, `*RedisSessionStore*`. Leave ordinary nouns in roman type. Put a citation after the closing asterisk: `*order manifest*[1]`.
 - Define every italic name in the walkthrough `glossary`: `{ "term": "order manifest", "definition": "The file that lists a manuscript's source paths and their order." }`. The viewer shows that definition on hover and at the bottom of the card.
 - When several distinct failures share a cause, open with one or two sentences on the general problem, then one `- ` bullet per failure. Do not stack those failures in one paragraph.
