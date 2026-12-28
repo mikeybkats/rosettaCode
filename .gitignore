@@ -11,4 +11,6 @@ packages/viewer/test-results/
 packages/viewer/playwright-report/
 .DS_Store
 packages/viewer/e2e/.tmp/
+packages/viewer/test/.tmp/
+**/.vitest/
 *.walkthrough.html

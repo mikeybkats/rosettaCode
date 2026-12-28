@@ -27,6 +27,7 @@ jobs:
       # Viewer in a real browser. Screenshot baselines exist for macOS only, so here the
       # behaviour assertions run and the screenshot comparisons are skipped.
       - run: pnpm --filter @awt/viewer exec playwright install --with-deps chromium
+      - run: pnpm test:visual
       - run: pnpm test:viewer
 
       # Extension inside a real VS Code (needs a display).

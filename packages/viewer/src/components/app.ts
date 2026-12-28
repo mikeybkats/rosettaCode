@@ -267,6 +267,11 @@ AwtApp.define({
         border-bottom: 1px solid var(--awt-border);
         background: var(--awt-panel);
       }
+      .name,
+      .range {
+        min-width: 0;
+        overflow-wrap: anywhere;
+      }
       .name {
         font-size: 1.1em;
       }
@@ -312,6 +317,16 @@ AwtApp.define({
       @media (max-width: 1000px) {
         .body {
           grid-template-columns: 230px minmax(0, 1fr);
+        }
+      }
+      @media (max-width: 720px) {
+        .body {
+          grid-template-columns: minmax(0, 1fr);
+          grid-template-rows: minmax(120px, 32%) minmax(0, 1fr);
+        }
+        .list {
+          border-right: none;
+          border-bottom: 1px solid var(--awt-border);
         }
       }
     `,

@@ -17,7 +17,6 @@ export interface AwtEvents {
   'awt-node': { diagramId: string; nodeId: string };
   'awt-node-view': { show: boolean };
   'awt-layout': { key: string; layout: Layout };
-  'awt-term': { term: string };
 }
 
 export function emit<K extends keyof AwtEvents>(from: HTMLElement, name: K, detail: AwtEvents[K]) {
@@ -70,22 +69,6 @@ export const baseStyles = css`
     filter: brightness(1.12);
   }
   a {
-    color: var(--awt-link);
-  }
-  button.term {
-    display: inline;
-    border: none;
-    background: transparent;
-    padding: 0;
-    font: inherit;
-    font-style: italic;
-    color: inherit;
-    cursor: help;
-    text-decoration: underline dotted;
-    text-underline-offset: 2px;
-  }
-  button.term:hover:not(:disabled) {
-    background: transparent;
     color: var(--awt-link);
   }
   .terms {

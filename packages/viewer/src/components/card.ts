@@ -73,10 +73,6 @@ export class AwtCard extends FASTElement {
     return italicParts(text).map((part) => (part.type === 'em' ? { ...part, definition: this.definitionFor(part.text) } : part));
   }
 
-  showTerm(term: string) {
-    this.shadowRoot?.getElementById(termAnchor(term))?.scrollIntoView({ block: 'nearest' });
-  }
-
   get fitRows() {
     const labels = new Map((this.priorities ?? []).map((p) => [p.id, p.label]));
     return (this.card?.fit.byPriority ?? []).map((entry) => ({ ...entry, label: labels.get(entry.priority) ?? entry.priority }));
@@ -190,7 +186,7 @@ AwtCard.define({
   template: html<AwtCard>`${when(
     (x) => x.card,
     html<AwtCard>`
-      <article @awt-term="${(x, c) => x.showTerm((c.event as CustomEvent<{ term: string }>).detail.term)}">
+      <article>
         <header>
           <p class="kicker">
             ${when(
@@ -202,10 +198,7 @@ AwtCard.define({
           <h1>
             ${repeat(
               (x) => x.titleParts,
-              html`${when((p) => p.type === 'text', html`${(p) => p.text}`)}${when(
-                (p) => p.type === 'em',
-                html`<awt-term :term="${(p) => p.text}" :definition="${(p, c) => c.parent.definitionFor(p.text)}"></awt-term>`,
-              )}`,
+              html`${when((p) => p.type === 'text', html`${(p) => p.text}`)}${when((p) => p.type === 'em', html`<em>${(p) => p.text}</em>`)}`,
             )}
           </h1>
           <p class="badges">
@@ -438,6 +431,12 @@ AwtCard.define({
         margin: 0 auto;
         padding: 18px 24px 28px;
         line-height: 1.5;
+        min-width: 0;
+      }
+      @media (max-width: 640px) {
+        article {
+          padding: 14px 16px 22px;
+        }
       }
       .kicker {
         display: flex;
@@ -473,6 +472,11 @@ AwtCard.define({
       }
       .claim {
         white-space: nowrap;
+      }
+      @media (max-width: 640px) {
+        .claim {
+          white-space: normal;
+        }
       }
       button.cite {
         display: inline;
@@ -524,11 +528,32 @@ AwtCard.define({
       }
       .fit th {
         font-weight: 600;
-        white-space: nowrap;
-        width: 1%;
+        width: 28%;
+        min-width: 6.5em;
       }
       .fit td:nth-child(2) {
         width: 1%;
+        white-space: nowrap;
+      }
+      @media (max-width: 640px) {
+        .fit,
+        .fit tbody,
+        .fit tr,
+        .fit th,
+        .fit td {
+          display: block;
+          width: auto;
+          min-width: 0;
+        }
+        .fit tr {
+          padding: 8px 0;
+          border-bottom: 1px solid var(--awt-border);
+        }
+        .fit th,
+        .fit td {
+          border: none;
+          padding: 2px 0;
+        }
       }
       .api,
       .refs,

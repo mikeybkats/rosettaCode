@@ -47,10 +47,6 @@ export class AwtIntro extends FASTElement {
     return italicParts(text).map((part) => (part.type === 'em' ? { ...part, definition: this.definitionFor(part.text) } : part));
   }
 
-  showTerm(term: string) {
-    this.shadowRoot?.getElementById(termAnchor(term))?.scrollIntoView({ block: 'nearest' });
-  }
-
   start() {
     emit(this, 'awt-move', { delta: 1 });
   }
@@ -63,15 +59,12 @@ AwtIntro.define({
     (x) => x.card,
     html<AwtIntro>`
       <div class="page">
-        <article @awt-term="${(x, c) => x.showTerm((c.event as CustomEvent<{ term: string }>).detail.term)}">
+        <article>
           <p class="eyebrow">Introduction</p>
           <h1>
             ${repeat(
               (x) => x.titleParts,
-              html`${when((p) => p.type === 'text', html`${(p) => p.text}`)}${when(
-                (p) => p.type === 'em',
-                html`<awt-term :term="${(p) => p.text}" :definition="${(p, c) => c.parent.definitionFor(p.text)}"></awt-term>`,
-              )}`,
+              html`${when((p) => p.type === 'text', html`${(p) => p.text}`)}${when((p) => p.type === 'em', html`<em>${(p) => p.text}</em>`)}`,
             )}
           </h1>
           <p class="files">${(x) => (x.filesChanged === 1 ? '1 file changed' : `${x.filesChanged ?? 0} files changed`)}</p>
@@ -190,24 +183,34 @@ AwtIntro.define({
       }
       .page {
         display: grid;
-        grid-template-columns: minmax(320px, 5fr) minmax(360px, 6fr);
+        grid-template-columns: minmax(0, 5fr) minmax(0, 6fr);
         gap: 28px;
         max-width: 1500px;
         min-height: 100%;
         margin: 0 auto;
         padding: 28px 32px;
       }
-      @media (max-width: 900px) {
+      @media (max-width: 1100px) {
         .page {
-          grid-template-columns: 1fr;
+          grid-template-columns: minmax(0, 1fr);
         }
         .overview {
           height: 420px;
         }
       }
+      @media (max-width: 640px) {
+        .page {
+          gap: 18px;
+          padding: 18px 16px;
+        }
+        h1 {
+          font-size: 1.6em;
+        }
+      }
       article {
         line-height: 1.55;
         max-width: 640px;
+        min-width: 0;
       }
       .eyebrow {
         font-size: 0.8em;
@@ -221,6 +224,7 @@ AwtIntro.define({
         font-weight: 650;
         line-height: 1.18;
         margin: 6px 0 8px;
+        overflow-wrap: anywhere;
       }
       .files {
         margin: 0 0 14px;
@@ -276,6 +280,11 @@ AwtIntro.define({
         display: block;
         margin-bottom: 4px;
       }
+      .changes .tag {
+        max-width: 100%;
+        white-space: normal;
+        overflow-wrap: anywhere;
+      }
       .priorities {
         list-style: none;
         margin: 0;
@@ -330,6 +339,7 @@ AwtIntro.define({
         padding: 0 4px;
       }
       .overview {
+        min-width: 0;
         min-height: 420px;
         border: 1px solid var(--awt-border);
         border-radius: 8px;

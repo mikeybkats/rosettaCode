@@ -794,7 +794,9 @@ AwtDiagram.define({
         border-bottom: 1px solid var(--awt-border);
       }
       .title {
+        min-width: 0;
         font-weight: 600;
+        overflow-wrap: anywhere;
       }
       .close {
         font-size: 0.9em;
